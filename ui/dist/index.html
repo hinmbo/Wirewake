@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wirewake · Passive Live Network Map</title>
+  <link rel="icon" href="data:,">
+  <script type="module" crossorigin src="/assets/index-C6LvqZ64.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-BpH-EkV8.css">
+</head>
+<body>
+  <div id="scene"></div>
+  <div id="flat"></div>
+  <section id="dock" aria-label="Hosts, conversations and traffic"></section>
+  <header id="bar">
+    <strong class="brand">wirewake</strong>
+    <button id="conn" class="pill" type="button">Connecting</button>
+    <span id="remoteOn" class="pill" hidden title="Remote access is on: devices you paired can see this map">Remote on</span>
+    <button id="source" class="muted" type="button"></button>
+    <button id="stats" type="button" aria-expanded="false" aria-controls="statsPop" title="Live numbers"><span class="full"></span><span class="short"></span></button>
+    <span class="spacer"></span>
+    <span id="playback">
+      <button id="pause">Pause replay</button>
+      <button id="restart">Restart</button>
+    </span>
+    <span id="themes" role="group" aria-label="Theme">
+      <button data-theme="observatory">Observatory</button><button data-theme="control">Control room</button>
+    </span>
+    <span id="panels" role="group" aria-label="Side panels">
+      <button data-panel="left" title="Show or hide the left panel ([)">Filters</button><button data-panel="right" title="Show or hide the right panel (])">Details</button>
+    </span>
+    <button id="home">Reset view</button>
+    <button id="help" title="Help and shortcuts (?)" aria-label="Help and shortcuts">?</button>
+  </header>
+  <input id="importFile" type="file" accept=".csv,text/csv" hidden>
+  <dialog id="importDlg" aria-labelledby="importTitle">
+    <h2 id="importTitle">Import CSV</h2>
+    <div id="importBody"></div>
+    <form method="dialog"><button id="importApply" type="button">Apply</button><button>Close</button></form>
+  </dialog>
+  <section id="statsPop" aria-label="Live numbers" hidden></section>
+  <dialog id="keys" aria-labelledby="keysTitle">
+    <h2 id="keysTitle">Help</h2>
+    <h3>Keyboard</h3>
+    <dl>
+      <dt><kbd>Space</kbd></dt><dd>Play or pause the timeline</dd>
+      <dt><kbd>← →</kbd></dt><dd>Step back or forward a second</dd>
+      <dt><kbd>Shift ← →</kbd></dt><dd>Step ten seconds</dd>
+      <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Show or hide the left or right panel</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Clear the selection and close</dd>
+      <dt><kbd>?</kbd></dt><dd>Open this help</dd>
+    </dl>
+    <h3>What you are looking at</h3>
+    <ul>
+      <li>Each shape is a device or an address. Click a row in the Legend to highlight one kind. Roles are guesses from behaviour, not facts.</li>
+      <li>The timeline reaches back through recent history. <b>Live</b> is the present; drag back to see how things looked earlier.</li>
+      <li>A flag on the timeline marks a device appearing for the first time, or coming back after a long absence.</li>
+      <li>Select a device to see its past week: bright where it was heard, dim where Wirewake was listening and heard nothing, empty where Wirewake was not running.</li>
+      <li>The numbers in the top bar open into a panel of live figures. Notes and tags you add to a device are kept with it. Export CSV in the device list saves them, and Import CSV reads an edited file back after showing what it would change.</li>
+      <li>Watch a device in the Details panel to be told when it shows up again after being quiet.</li>
+    </ul>
+    <p class="note">Wirewake only listens. It never sends anything onto your network, and your device lists stay on this computer. Unless you switched on the daily update check, it does not go online.</p>
+    <p id="available" class="small" hidden></p>
+    <p id="pending" class="small" hidden></p>
+    <form method="dialog"><span id="version" class="muted small"></span><button>Close</button></form>
+  </dialog>
+  <dialog id="networks" aria-label="Networks"></dialog>
+  <aside id="filters">
+    <input id="search" type="search" placeholder="Search host, IP, owner…" aria-label="Search hosts">
+    <details id="sec-legend" open>
+      <summary title="Click a row to highlight those hosts. Roles are guesses.">Legend</summary>
+      <div id="legend"></div>
+    </details>
+    <details id="sec-tags" open>
+      <summary>Tags</summary>
+      <div id="tagsBox"></div>
+    </details>
+    <details id="sec-owners" open>
+      <summary>External owners</summary>
+      <div id="ownersBox"></div>
+    </details>
+    <details id="sec-traffic" open>
+      <summary>Traffic</summary>
+      <div id="categories"></div>
+      <div id="noTraffic" class="muted small">Nothing seen yet.</div>
+    </details>
+    <details id="sec-view" open>
+      <summary>View</summary>
+      <label class="row">Hide idle links after <output id="idleOut"></output></label>
+      <input id="idle" type="range" min="2" max="61" step="1" value="61">
+      <label class="row check"><input id="neighbors" type="checkbox" checked> Dim unrelated hosts</label>
+      <label class="row check"><input id="labels" type="checkbox" checked> Show labels</label>
+      <label class="row check observatory-only"><input id="effects" type="checkbox" checked> Glow and trails</label>
+      <button id="saveImage" type="button" title="Save what the map shows as a picture">Save map as image</button>
+      <button id="restore" type="button" title="Show everything again and reset the options above">Restore defaults</button>
+    </details>
+    <details id="sec-alerts" open>
+      <summary>Alerts</summary>
+      <label class="row check"><input id="notify" type="checkbox"> Desktop alerts for new and returning devices</label>
+      <div id="notifyNote" class="muted small" hidden></div>
+      <div id="rulesBox" role="group" aria-label="Extra alerts"></div>
+      <div id="mute" hidden>
+        <div id="pauseRow" role="group" aria-label="Pause notifications">
+          <span id="muteState" class="muted small" aria-live="polite"></span>
+          <button type="button" data-mute="1">1 hour</button>
+          <button type="button" data-mute="2" title="Until 8:00 tomorrow morning">Until morning</button>
+          <button type="button" data-mute="0">Resume</button>
+        </div>
+        <div id="quietRow" role="group" aria-label="Quiet hours">
+          <label class="row check"><input id="quietOn" type="checkbox"> Quiet hours every day</label>
+          <div id="quietTimes">
+            <input id="quietFrom" type="time" value="23:00" aria-label="Quiet hours start">
+            <span>to</span>
+            <input id="quietTo" type="time" value="08:00" aria-label="Quiet hours end">
+          </div>
+          <div id="quietNote" class="muted small" aria-live="polite"></div>
+        </div>
+        <div id="silentTags" hidden></div>
+      </div>
+    </details>
+    <details id="sec-remote">
+      <summary>Remote access</summary>
+      <div id="remoteBox"></div>
+    </details>
+  </aside>
+  <aside id="inspector"></aside>
+  <div id="banners" aria-live="polite"></div>
+  <div id="timeline" role="group" aria-label="Timeline" hidden></div>
+</body>
+</html>

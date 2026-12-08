@@ -1,0 +1,27 @@
+# Changes
+
+## 0.1
+
+The first numbered version.
+
+- Passive live map from a Linux interface, a capture file or generated traffic, in a 3D
+  observatory or a flat control room.
+- A timeline over the last minutes, with pause, play and speed, and a live indicator.
+- New-device and returning-device alerts, watching a device, and desktop notifications
+  from the service itself (click one to open Wirewake on that device).
+- One device list per network, found from the router, with names that follow a device.
+- Who owns external addresses, and host names from DNS answers and TLS names (optional).
+- The past week of each device, as a grid, and its traffic by the hour.
+- Three optional extra alerts: a new device sending a lot, a watched device far busier than
+  usual, a usually quiet device active overnight.
+- View settings that are remembered, with Restore defaults.
+- On a touchscreen, scrolling a list no longer selects what the finger started on; a tap does.
+- `wirewake update`, and an optional daily check for newer releases (`-check-updates`, off by
+  default). Releases are installed only if signed with the project's key.
+- Optional remote access (`-remote`, install script `-r`): HTTPS with its own certificate,
+  one-time pairing by QR code or link, paired devices that can be unpaired, rate limits.
+- Pause notifications for an hour or until morning, and daily quiet hours.
+- Device notes and tags (filter by tag, silence notifications by tag), Export and Import CSV, Save map as image, and a panel of live numbers.
+- A Help card, the version in it, `wirewake doctor`, a grouped `-help`, and a notice when
+  an installed update has not been restarted.
+- `scripts/install-service.sh` and `scripts/uninstall-service.sh`.

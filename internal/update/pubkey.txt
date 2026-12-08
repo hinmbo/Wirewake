@@ -1,0 +1,4 @@
+# The public half of the key that signs releases, as 64 hex digits.
+# Made with: go run ./scripts/release keygen
+# Until this is set, `wirewake update` refuses to install anything.
+9fb5b4ad372ca736b3b3eab91e462d11721abae3d9d1359ef18d8f11dab7958e

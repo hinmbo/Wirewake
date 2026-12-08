@@ -1,0 +1,8 @@
+/wirewake
+ui/node_modules/
+*.pcap
+*.pcapng
+# Traffic data and local state never belong in the repository.
+ip2asn*
+known-*.txt
+/release/
