@@ -13,8 +13,8 @@ var flagGroups = []struct {
 	title string
 	names []string
 }{
-	{"Where traffic comes from (pick one)", []string{"iface", "pcap", "synthetic", "promisc", "loop", "speed"}},
-	{"The page", []string{"listen", "remote", "tick", "history"}},
+	{"Where traffic comes from (pick one)", []string{"iface", "feed", "pcap", "synthetic", "promisc", "loop", "speed"}},
+	{"The page", []string{"listen", "remote", "local", "tick", "history"}},
 	{"Devices and alerts", []string{"known", "learn", "away", "watch-quiet", "notify", "check-updates"}},
 	{"Names and owners", []string{"oui", "asn", "names", "prefix"}},
 	{"Limits", []string{"flow-ttl", "host-ttl"}},

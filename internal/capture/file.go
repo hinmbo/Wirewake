@@ -20,7 +20,7 @@ type iface struct {
 }
 
 type fileSource struct {
-	f      *os.File
+	f      io.Closer
 	r      *bufio.Reader
 	order  binary.ByteOrder
 	ng     bool
@@ -39,6 +39,28 @@ func OpenFile(path string) (Source, error) {
 	s := &fileSource{f: f, r: bufio.NewReaderSize(f, 1<<16)}
 	if err := s.header(); err != nil {
 		f.Close()
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return s, nil
+}
+
+// OpenStream reads a pcap or pcapng capture as it arrives: from standard input
+// when path is "-", otherwise from a file or named pipe. A pipe from
+// `ssh router tcpdump -w -` is the usual use. Close ends the reading only for
+// sources that can be interrupted; the program exits soon after anyway.
+func OpenStream(path string, stdin io.Reader) (Source, error) {
+	var r io.Reader = stdin
+	var c io.Closer = io.NopCloser(nil)
+	if path != "-" {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		r, c = f, f
+	}
+	s := &fileSource{f: c, r: bufio.NewReaderSize(r, 1<<16)}
+	if err := s.header(); err != nil {
+		c.Close()
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return s, nil
