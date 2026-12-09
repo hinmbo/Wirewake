@@ -6,9 +6,9 @@ and never sends probes.
 
 ![Wirewake in the observatory theme, showing generated demo traffic](docs/observatory.png)
 
-<sub>Both themes, here with the generated demo traffic (`wirewake -synthetic`); the flat
+<sub>Both themes: the flat
 [control room](docs/control-room.png) shows the same network as tables and a plan view.
-Replace the pictures in `docs/` with your own at any time.</sub>
+</sub>
 
 Contents: [Quick start](#quick-start) · [Run in the background](#run-in-the-background-systemd) ·
 [New device alerts](#new-device-alerts) · [One list per network](#one-list-per-network) ·
@@ -540,14 +540,6 @@ SNI inside QUIC is encrypted and is not read.
 - Large views are limited by the browser's graphics performance.
   The control room is much lighter than the observatory.
 
-## Security and privacy
-
-The stream shows your traffic metadata and, on `-listen`, has **no authentication**. Keep the
-default loopback address, and use `-remote` (see above) to reach it from other devices. On loopback, foreign `Host` and `Origin` headers are
-refused so that other web pages cannot read it. Anyone who can open the page can
-also forget or rename devices, and read the stored history. Capture files can contain
-sensitive data; none are included here.
-
 ## Tests
 
 `scripts/check.sh` runs formatting, vet, tests and race tests (`--ui` also rebuilds
@@ -561,77 +553,11 @@ go test -run XXX -fuzz=FuzzDecode -fuzztime=60s ./internal/dissect
 cd ui && npm ci && npm run build      # rebuild the UI, then rebuild the binary
 ```
 
-### What has been checked
+## Security and privacy
 
-- A 41 s, 3,428-packet IPv4 capture: frame, byte, per-host and per-conversation
-  counts matched an independent Scapy parse.
-- Live capture on a virtual machine's Ethernet interface and loopback.
-- About 180,000 synthetic packets/s through the backend in real time, using under
-  one 2.1 GHz core and about 23 MB (flow table full, excess counted).
-- UI in headless Chromium, software rendering, 640×400: on the capture above
-  about 14 fps with glow and trails, 36 without; about 4 to 5 fps on a stress
-  scene (100 hosts, 5,000 packets/s). A GPU should do much better, unmeasured.
+The stream shows your traffic metadata and, on `-listen`, has **no authentication**. Keep the
+default loopback address, and use `-remote` (see above) to reach it from other devices. On loopback, foreign `Host` and `Origin` headers are
+refused so that other web pages cannot read it. Anyone who can open the page can
+also forget or rename devices, and read the stored history. Capture files can contain
+sensitive data; none are included here.
 
-- Control room, same renderer: 60 fps on the capture at 640×400 and 1440×900;
-  on the stress scene about 40 and 20 to 25 fps. At 1440×900 the observatory managed
-  only about 3 fps in software, so it depends on a GPU.
-
-- Alerts, in both themes, on a generated capture where two devices join late.
-- Both themes in headless Chromium: the legend's highlighting, the icons, the
-  shortened owner names and where the alerts sit.
-- Service install and removal with stand-ins for `sudo`, `systemctl` and
-  `notify-send`. Not yet run on a real systemd session or notification daemon, and
-  the UI has not been tried in Firefox.
-- Ownership with an npm mirror of the IPtoASN data (about 489,000 ranges, no
-  country column): loads in under half a second using about 36 MB, and 400
-  lookups matched a separate linear search.
-
-- Timeline in both themes on a generated capture, and holding a live view on a
-  virtual machine's interface. Compressed snapshots measured 17 to 39 KB each on
-  synthetic traffic (12 to 250 LAN hosts), so 15 minutes is about 15 to 35 MB.
-- Notifications and the install script against stand-ins for `notify-send`,
-  `sudo` and `systemctl`.
-- Hourly traffic and the three extra alerts: unit and race tests (counting, saving and
-  reading back, each rule firing once and not when off, too little history, nights not
-  listened to, the wording) and, in headless Chromium against generated traffic, the
-  switches and the chart.
-- Feed mode: unit tests (packets re-stamped on arrival, an ended feed reported, non-captures
-  refused, `-local`) and the real program fed a paced generated capture on standard input,
-  with the page showing the hosts.
-- Ready-built programs: the release script run on a scratch copy (both programs built,
-  listed, signed and verified), the real update code fetching them through a local stand-in
-  for GitHub, and the install script's `-b` path run with stubbed privileges (an unusable
-  program is refused and the old one kept).
-- Updates: unit tests (version comparison, refusing wrong, altered, unsigned or incomplete
-  releases, unsafe zip contents and non-https addresses, keeping the service's settings),
-  and a rehearsal of the maintainer's release script followed by the real update code
-  verifying its output through a local stand-in for GitHub.
-- Remote access: unit tests (pairing once, expiry, rate limits, cookie handling and storage,
-  revoking and cutting open streams, the certificate, the local-only pairing endpoints) and,
-  against the real program, pairing with curl and in headless Chromium at phone size, the
-  map streaming over HTTPS, unpairing, and the QR code read back by OpenCV.
-- Since v0.1 was first built: remembered view settings and Restore defaults, pausing
-  notifications, quiet hours (including across midnight and a clock change), the past-week
-  grid (also after a restart), device notes, the stats panel, Export CSV (including text
-  that starts like a formula), Save map as image in both themes, the Space key after dragging
-  the timeline, notes in notifications, and the pending-update notice. These were run in
-  headless Chromium against generated traffic and with unit and race tests.
-
-### What has not
-- The service on a real systemd session.
-- A real notification being held back by a pause or quiet hours, and the version line of
-  `doctor` against a real service (its pieces are tested).
-- Firefox, for anything above.
-- A real router as the feed source, and the arm64 program on real ARM hardware.
-- Updating against real GitHub: nothing was published when this was written, so the
-  download, the install script run by `wirewake update` and the service restart are untested
-  end to end.
-- Remote access from a real phone: the camera scan, a real phone's certificate warning,
-  and a different address after a DHCP change.
-
-- Real hardware, Wi-Fi, VPN/tunnel interfaces or promiscuous mode.
-- A GPU-backed browser.
-- IPv6, mDNS, LLDP, CDP and DHCP against real-world captures.
-- The timeline over a long session on real hardware, and in Firefox.
-- The file downloaded directly from iptoasn.com.
-- macOS and Windows live capture (not implemented).
