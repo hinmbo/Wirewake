@@ -170,3 +170,53 @@ func TestExtractRefusesTraps(t *testing.T) {
 		t.Error("a symlink was accepted")
 	}
 }
+
+func TestBinaryFetch(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	bin := []byte("\x7fELF pretend program")
+	serve := func(served []byte) string {
+		z := zipOf(t, map[string]string{"wirewake/scripts/install-service.sh": "#!/bin/sh\n"})
+		zs, bs := sha256.Sum256(z), sha256.Sum256(bin) // the list always names the real binary
+		sums := []byte(fmt.Sprintf("%x  %s\n%x  %s\n", zs, ZipName("0.2"), bs, BinaryName("0.2", "linux", "amd64")))
+		sig := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, sums))
+		var srv *httptest.Server
+		mux := http.NewServeMux()
+		mux.HandleFunc("/latest", func(w http.ResponseWriter, r *http.Request) {
+			json.NewEncoder(w).Encode(map[string]any{"tag_name": "v0.2", "html_url": "https://github.com/x/y", "assets": []map[string]string{
+				{"name": ZipName("0.2"), "browser_download_url": srv.URL + "/zip"},
+				{"name": BinaryName("0.2", "linux", "amd64"), "browser_download_url": srv.URL + "/bin"},
+				{"name": SumsName, "browser_download_url": srv.URL + "/sums"},
+				{"name": SigName, "browser_download_url": srv.URL + "/sig"}}})
+		})
+		mux.HandleFunc("/zip", func(w http.ResponseWriter, r *http.Request) { w.Write(z) })
+		mux.HandleFunc("/bin", func(w http.ResponseWriter, r *http.Request) { w.Write(served) })
+		mux.HandleFunc("/sums", func(w http.ResponseWriter, r *http.Request) { w.Write(sums) })
+		mux.HandleFunc("/sig", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(sig)) })
+		srv = httptest.NewServer(mux)
+		t.Cleanup(srv.Close)
+		return srv.URL + "/latest"
+	}
+	ctx := context.Background()
+	r, err := Latest(ctx, Client(), serve(bin))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := r.Verify(ctx, Client(), pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.FetchBinary(ctx, "linux", "amd64"); err != nil || !bytes.Equal(got, bin) {
+		t.Fatalf("binary: %q %v", got, err)
+	}
+	if got, err := s.FetchBinary(ctx, "linux", "arm64"); got != nil || err != nil {
+		t.Fatalf("a system with no binary should get nothing and no error: %q %v", got, err)
+	}
+	r2, _ := Latest(ctx, Client(), serve([]byte("swapped for something else")))
+	s2, err := r2.Verify(ctx, Client(), pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s2.FetchBinary(ctx, "linux", "amd64"); err == nil {
+		t.Fatal("a swapped binary was accepted")
+	}
+}

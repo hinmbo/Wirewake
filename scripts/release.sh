@@ -25,7 +25,14 @@ echo "$out" | tail -1
 rm -rf release && mkdir release
 zip="wirewake-v$v.zip"
 git archive --format=zip --prefix=wirewake/ -o "release/$zip" HEAD
-(cd release && sha256sum "$zip" >SHA256SUMS)
+# Ready-built programs, so installing and updating need no Go. Static, no CGO.
+for arch in amd64 arm64; do
+	CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "release/wirewake-v$v-linux-$arch" ./cmd/wirewake
+done
+if [ "$(go env GOARCH)" = amd64 ] && [ "$(go env GOOS)" = linux ]; then
+	[ "$(release/wirewake-v$v-linux-amd64 -version)" = "wirewake $v" ] || { echo "The built program does not report version $v." >&2; exit 1; }
+fi
+(cd release && sha256sum "$zip" "wirewake-v$v-linux-amd64" "wirewake-v$v-linux-arm64" >SHA256SUMS)
 go run ./scripts/release sign -key "$key" release/SHA256SUMS
 
 # Prove it before anyone else has to: the checksum and signature must verify.
@@ -33,7 +40,7 @@ go run ./scripts/release sign -key "$key" release/SHA256SUMS
 
 cat <<DONE
 
-Ready in release/:  $zip  SHA256SUMS  SHA256SUMS.sig
+Ready in release/:  $zip  wirewake-v$v-linux-amd64  wirewake-v$v-linux-arm64  SHA256SUMS  SHA256SUMS.sig
 
 To publish (after pushing the commit):
   git tag v$v && git push origin v$v

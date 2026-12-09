@@ -198,11 +198,22 @@ func Latest(ctx context.Context, hc *http.Client, apiURL string) (*Release, erro
 // ZipName is the file name of the source release for a version.
 func ZipName(version string) string { return "wirewake-v" + version + ".zip" }
 
-// Fetch downloads the release's zip and its signed checksums, and returns the
-// zip only if the checksum list is signed by key and lists the zip's SHA-256.
-func (r *Release) Fetch(ctx context.Context, hc *http.Client, key ed25519.PublicKey) ([]byte, error) {
-	name := ZipName(r.Version)
-	for _, n := range []string{name, SumsName, SigName} {
+// BinaryName is the file name of the ready-built program for a system.
+func BinaryName(version, goos, goarch string) string {
+	return "wirewake-v" + version + "-" + goos + "-" + goarch
+}
+
+// Signed is a release whose checksum list is signed by the project's key.
+type Signed struct {
+	r    *Release
+	hc   *http.Client
+	sums map[string]string // file name to SHA-256, from the signed list
+}
+
+// Verify downloads the checksum list and its signature, and returns the release
+// only if the signature is made by key. Nothing it lists is trusted before that.
+func (r *Release) Verify(ctx context.Context, hc *http.Client, key ed25519.PublicKey) (*Signed, error) {
+	for _, n := range []string{SumsName, SigName} {
 		if r.assets[n] == "" {
 			return nil, fmt.Errorf("the release is missing %s", n)
 		}
@@ -219,23 +230,60 @@ func (r *Release) Fetch(ctx context.Context, hc *http.Client, key ed25519.Public
 	if err != nil || !ed25519.Verify(key, sums, sig) {
 		return nil, errors.New("the release's signature does not match the project's key; nothing was installed")
 	}
-	want := ""
+	s := &Signed{r: r, hc: hc, sums: map[string]string{}}
 	for _, line := range strings.Split(string(sums), "\n") {
-		if f := strings.Fields(line); len(f) == 2 && strings.TrimPrefix(f[1], "*") == name {
-			want = strings.ToLower(f[0])
+		if f := strings.Fields(line); len(f) == 2 && len(f[0]) == 64 {
+			s.sums[strings.TrimPrefix(f[1], "*")] = strings.ToLower(f[0])
 		}
 	}
-	if len(want) != 64 {
+	return s, nil
+}
+
+// Has says whether the signed list names the file and the release carries it.
+func (s *Signed) Has(name string) bool { return s.sums[name] != "" && s.r.assets[name] != "" }
+
+// Get downloads a file and returns it only if it matches the signed checksum.
+func (s *Signed) Get(ctx context.Context, name string, limit int64) ([]byte, error) {
+	if !s.Has(name) {
 		return nil, fmt.Errorf("the signed checksums do not list %s", name)
 	}
-	data, err := get(ctx, hc, r.assets[name], maxZip)
+	data, err := get(ctx, s.hc, s.r.assets[name], limit)
 	if err != nil {
 		return nil, err
 	}
-	if got := sha256.Sum256(data); hex.EncodeToString(got[:]) != want {
+	if got := sha256.Sum256(data); hex.EncodeToString(got[:]) != s.sums[name] {
 		return nil, errors.New("the download does not match its signed checksum; nothing was installed")
 	}
 	return data, nil
+}
+
+// Fetch returns the release's source zip, checked against the signed list.
+func (r *Release) Fetch(ctx context.Context, hc *http.Client, key ed25519.PublicKey) ([]byte, error) {
+	s, err := r.Verify(ctx, hc, key)
+	if err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, ZipName(r.Version), maxZip)
+}
+
+// HasBinary says whether the release carries a ready-built program for a system.
+func (s *Signed) HasBinary(goos, goarch string) bool {
+	return s.Has(BinaryName(s.r.Version, goos, goarch))
+}
+
+// Zip returns the release's source zip, checked against the signed list.
+func (s *Signed) Zip(ctx context.Context) ([]byte, error) {
+	return s.Get(ctx, ZipName(s.r.Version), maxZip)
+}
+
+// FetchBinary returns the ready-built program for a system, or nil if the
+// release has none for it. s comes from Verify.
+func (s *Signed) FetchBinary(ctx context.Context, goos, goarch string) ([]byte, error) {
+	name := BinaryName(s.r.Version, goos, goarch)
+	if !s.Has(name) {
+		return nil, nil
+	}
+	return s.Get(ctx, name, maxZip)
 }
 
 // Extract unpacks a release zip into dir, refusing paths that leave it, links,

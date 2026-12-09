@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -134,10 +135,6 @@ func updateCommand(out io.Writer, in io.Reader, args []string) int {
 		fmt.Fprintln(out, "Download the release from", r.Page, "and run scripts/install-service.sh.")
 		return 1
 	}
-	if _, err := exec.LookPath("go"); err != nil {
-		fmt.Fprintln(out, "Installing builds the program, and Go was not found. Install Go 1.22 or newer first.")
-		return 1
-	}
 	if !*yes {
 		fmt.Fprintf(out, "Download v%s, check its signature, and install it now? It keeps your settings and saved devices,\nasks for sudo once, and restarts the service. [y/N] ", r.Version)
 		answer, _ := bufio.NewReader(in).ReadString('\n')
@@ -146,12 +143,23 @@ func updateCommand(out io.Writer, in io.Reader, args []string) int {
 			return 0
 		}
 	}
-	data, err := r.Fetch(ctx, update.Client(), key)
+	signed, err := r.Verify(ctx, update.Client(), key)
 	if err != nil {
 		fmt.Fprintln(out, "Not installed:", err)
 		return 1
 	}
-	fmt.Fprintln(out, "Signature and checksum are good.")
+	prebuilt := signed.HasBinary(runtime.GOOS, runtime.GOARCH)
+	if !prebuilt {
+		if _, err := exec.LookPath("go"); err != nil {
+			fmt.Fprintf(out, "This release has no ready-built program for %s/%s, so it must be built, and Go was not found.\nInstall Go 1.22 or newer, then run this again.\n", runtime.GOOS, runtime.GOARCH)
+			return 1
+		}
+	}
+	data, err := signed.Zip(ctx)
+	if err != nil {
+		fmt.Fprintln(out, "Not installed:", err)
+		return 1
+	}
 	dir, err := os.MkdirTemp("", "wirewake-update-")
 	if err != nil {
 		fmt.Fprintln(out, "Not installed:", err)
@@ -163,7 +171,30 @@ func updateCommand(out io.Writer, in io.Reader, args []string) int {
 		fmt.Fprintln(out, "Not installed:", err)
 		return 1
 	}
-	cmd := exec.Command("sh", append([]string{filepath.Join(folder, "scripts", "install-service.sh")}, installArgs(string(unit))...)...)
+	script := append([]string{filepath.Join(folder, "scripts", "install-service.sh")}, installArgs(string(unit))...)
+	if prebuilt {
+		bin, err := signed.FetchBinary(ctx, runtime.GOOS, runtime.GOARCH)
+		if err != nil {
+			fmt.Fprintln(out, "Not installed:", err)
+			return 1
+		}
+		path := filepath.Join(dir, "wirewake-new")
+		if err := os.WriteFile(path, bin, 0o700); err != nil {
+			fmt.Fprintln(out, "Not installed:", err)
+			return 1
+		}
+		// Prove it is the right program for this computer before it replaces the old one.
+		got, err := exec.Command(path, "-version").Output()
+		if err != nil || strings.TrimSpace(string(got)) != "wirewake "+r.Version {
+			fmt.Fprintln(out, "Not installed: the downloaded program did not run, or is not v"+r.Version+".")
+			return 1
+		}
+		script = append(script, "-b", path)
+		fmt.Fprintln(out, "Signature and checksums are good; installing the ready-built program (no Go needed).")
+	} else {
+		fmt.Fprintln(out, "Signature and checksum are good; building it here.")
+	}
+	cmd := exec.Command("sh", script...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, out, os.Stderr
 	if err := cmd.Run(); err != nil {
 		fmt.Fprintln(out, "The install did not finish:", err)

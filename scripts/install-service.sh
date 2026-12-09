@@ -6,21 +6,23 @@
 set -eu
 
 usage() {
-	echo "usage: $0 [-i interface] [-a ip2asn-combined.tsv.gz] [-n] [-r port] [-u]" >&2
+	echo "usage: $0 [-i interface] [-a ip2asn-combined.tsv.gz] [-n] [-r port] [-u] [-b prebuilt-binary]" >&2
 	echo "  -i  the network interface to watch (default: the one you are online with)" >&2
 	echo "  -a  an IPtoASN file, to name who owns external addresses" >&2
 	echo "  -n  name external hosts from DNS answers and TLS server names" >&2
+	echo "  -b  install this ready-built wirewake binary instead of building one (no Go needed)" >&2
 	echo "  -u  once a day, ask GitHub whether a newer release exists (the only thing that goes online)" >&2
 	echo "  -r  also let paired phones and computers in over HTTPS on this port, such as 8443" >&2
 	exit 2
 }
-iface="" asn="" names="" remote="" checks=""
-while getopts i:a:nr:uh opt; do
+iface="" asn="" names="" remote="" checks="" prebuilt=""
+while getopts i:a:nr:ub:h opt; do
 	case $opt in
 	i) iface=$OPTARG ;;
 	a) asn=$OPTARG ;;
 	n) names=" -names" ;;
 	u) checks=" -check-updates" ;;
+	b) prebuilt=$OPTARG ;;
 	r) case $OPTARG in "" | *[!0-9]*) echo "-r needs a port number, such as 8443." >&2; exit 2 ;; esac; remote=" -remote $OPTARG" ;;
 	*) usage ;;
 	esac
@@ -28,6 +30,7 @@ done
 [ "$(id -u)" != 0 ] || { echo "Run this as your own user, without sudo. It asks for sudo itself when needed." >&2; exit 1; }
 # Relative -a paths are relative to where you ran this from.
 case $asn in "" | /*) ;; *) asn=$PWD/$asn ;; esac
+case $prebuilt in "" | /*) ;; *) prebuilt=$PWD/$prebuilt ;; esac
 cd "$(dirname "$0")/.."
 
 [ -n "$iface" ] || iface=$(awk '$2 == "00000000" { print $1; exit }' /proc/net/route)
@@ -45,9 +48,18 @@ unit=$HOME/.config/systemd/user/wirewake.service
 before=""
 [ ! -x "$bin" ] || before=$("$bin" -version 2>/dev/null | awk '{ print $2 }') || before=""
 
-echo "Building Wirewake..."
 mkdir -p "$HOME/.local/bin" "$data" "$(dirname "$unit")"
-go build -o "$bin.new" ./cmd/wirewake
+if [ -n "$prebuilt" ]; then
+	[ -f "$prebuilt" ] || { echo "Cannot read $prebuilt." >&2; exit 1; }
+	cp "$prebuilt" "$bin.new"
+	chmod 700 "$bin.new"
+	"$bin.new" -version >/dev/null 2>&1 || { rm -f "$bin.new"; echo "$prebuilt does not run on this computer (wrong architecture?)." >&2; exit 1; }
+	echo "Installing the ready-built Wirewake..."
+else
+	command -v go >/dev/null || { echo "Go is needed to build Wirewake (1.22 or newer). Install it, or use a ready-built binary from the release page with -b." >&2; exit 1; }
+	echo "Building Wirewake..."
+	go build -o "$bin.new" ./cmd/wirewake
+fi
 # Only you may run it, since it is about to be allowed to capture packets.
 chmod 700 "$bin.new"
 mv "$bin.new" "$bin"
