@@ -1,5 +1,13 @@
 # Changes
 
+## 0.2
+
+- Experimental: watch a router with `-feed -` reads a capture streamed from `tcpdump` over ssh as live traffic,
+  with `-local` to name your networks. It needs no special permission, and a recipe (and a
+  service file that reconnects) is in the README.
+- Releases carry ready-built programs for x86-64 and ARM64 Linux, so a first install and
+  `wirewake update` no longer need Go. The install script has `-b` for this.
+
 ## 0.1
 
 The first numbered version.

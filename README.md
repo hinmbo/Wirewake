@@ -6,20 +6,23 @@ and never sends probes.
 
 ![Wirewake in the observatory theme, showing generated demo traffic](docs/observatory.png)
 
-<sub>Both themes: the flat
-[control room](docs/control-room.png) shows the same network as tables and a plan view.</sub>
+<sub>Both themes, here with the generated demo traffic (`wirewake -synthetic`); the flat
+[control room](docs/control-room.png) shows the same network as tables and a plan view.
+Replace the pictures in `docs/` with your own at any time.</sub>
 
 Contents: [Quick start](#quick-start) · [Run in the background](#run-in-the-background-systemd) ·
 [New device alerts](#new-device-alerts) · [One list per network](#one-list-per-network) ·
-[Checking and updating](#checking-and-updating) · [Past week](#past-week) ·
+[Checking and updating](#checking-and-updating) · [Without Go](#without-go) · [Past week](#past-week) ·
 [Stats, notes and export](#stats-notes-and-export) · [Flags](#flags) · [Using the UI](#using-the-ui) ·
-[Looking back](#looking-back) · [From a phone](#from-a-phone-or-another-computer) · [Security and privacy](#security-and-privacy) · [Tests](#tests) ·
+[Looking back](#looking-back) · [From your router](#watching-from-your-router-experimental) · [From a phone](#from-a-phone-or-another-computer) · [Security and privacy](#security-and-privacy) · [Tests](#tests) ·
 [Changes](CHANGELOG.md)
 
 ## Quick start
 
-Needs Go 1.22 or newer. The web UI is already built into `ui/dist`, so Node is
-only needed if you change the frontend.
+Building from source needs Go 1.22 or newer. The web UI is already built into `ui/dist`, so
+Node is only needed if you change the frontend. **No Go?** Each
+[release](https://github.com/hinmbo/Wirewake/releases) also carries ready-built programs
+(`wirewake-vX-linux-amd64` and `-arm64`); see [Without Go](#without-go).
 
 ```sh
 go build -o wirewake ./cmd/wirewake
@@ -42,6 +45,21 @@ This is preferable to running the whole program with `sudo`. Add `-promisc` to
 accept frames addressed to other machines. On a switched network or Wi-Fi you
 will still mostly see your own traffic plus broadcast and multicast; seeing
 everything needs a mirror port or capturing on the router.
+
+### Without Go
+
+Download from the release page the source zip, the program for your computer
+(`uname -m`: `x86_64` is amd64, `aarch64` is arm64) and `SHA256SUMS`, then:
+
+```sh
+sha256sum -c --ignore-missing SHA256SUMS   # each file you downloaded should say OK
+unzip wirewake-v0.2.zip && cd wirewake
+scripts/install-service.sh -n -b ../wirewake-v0.2-linux-amd64
+```
+
+`-b` installs that program instead of building one. After that, `wirewake update` also needs
+no Go. The checksum check above only catches a damaged download; `wirewake update` goes
+further and checks the project's signature (see [Updates from GitHub](#updates-from-github)).
 
 ## Run in the background (systemd)
 
@@ -159,6 +177,60 @@ network, or the folder to start over.
 `-known <file>` keeps a single list instead, and `-known off` keeps nothing.
 Replays keep no list unless you give `-known` a path.
 
+## Watching from your router (experimental)
+
+**Experimental:** this has been tested only with a generated capture, not against a real
+router. It is opt-in and changes nothing unless you use `-feed`.
+
+On Wi-Fi, a laptop only sees its own traffic and broadcasts, so the map shows little about
+your other devices. A router sees everything. If yours runs Linux with `tcpdump` (OpenWrt,
+a Raspberry Pi acting as a router, most DIY firewalls), have it send the capture here and
+Wirewake treats it as live traffic:
+
+```sh
+ssh root@192.168.1.1 'tcpdump -i br-lan -U -s 1024 -w - not port 22' \
+  | wirewake -feed - -local 192.168.1.0/24
+```
+
+- `-feed -` reads a pcap or pcapng stream from standard input; a file or named pipe works
+  too. It is read as it arrives, so nothing is waited for.
+- Use the router's LAN interface (`br-lan` on OpenWrt, often `br0` elsewhere). `not port 22`
+  keeps the ssh connection that carries the stream out of the capture. `-s 1024` keeps
+  enough of each packet to read DNS answers and TLS names; a smaller number saves bandwidth.
+- `-local` names your networks. Without it Wirewake guesses from the addresses.
+- It needs no special permission here (no `setcap`, no sudo): it reads a pipe, not the
+  network. The router needs permission to capture, usually root.
+- Packets are stamped with the time they arrive here, so a router with a wrong clock does
+  no harm. The devices, notes, tags, alerts and usage charts all work as on a live
+  interface. The device list is kept in `known-feed.txt` in the config folder.
+- If the connection drops, Wirewake stops with "the feed ended" rather than showing a stale
+  map. To keep it running, use a user service that restarts it. Save this as
+  `~/.config/systemd/user/wirewake-feed.service`, with your own address and a key that
+  logs in without a password (`ssh-copy-id`), then `systemctl --user enable --now
+  wirewake-feed`:
+
+  ```ini
+  [Unit]
+  Description=Wirewake, from the router
+  After=network-online.target
+
+  [Service]
+  ExecStart=/bin/sh -c "ssh -o BatchMode=yes -o ServerAliveInterval=15 root@192.168.1.1 \
+    'tcpdump -i br-lan -U -s 1024 -w - not port 22' | %h/.local/bin/wirewake -feed - -local 192.168.1.0/24"
+  Restart=always
+  RestartSec=10
+
+  [Install]
+  WantedBy=default.target
+  ```
+
+  (Install the program first with `scripts/install-service.sh`, or copy the binary to
+  `~/.local/bin`; the install script's own service captures the local interface, so
+  disable it if you use this one.)
+- Weak routers can struggle with a busy `tcpdump`. If the router's CPU climbs, lower `-s`,
+  or capture on a better-placed machine: a PC or Pi plugged into a switch's **mirror port**
+  can run Wirewake directly with `-iface`.
+
 ## Checking and updating
 
 `wirewake doctor` (add `-iface wlp3s0` to pick one) checks the interface, the permission
@@ -176,13 +248,15 @@ with the command to restart it. The service answers `/version` on its own addres
 
 ### Updates from GitHub
 
-Releases are published at [here](https://github.com/hinmbo/Wirewake/releases). Two things use them,
+Releases are published at <https://github.com/hinmbo/Wirewake/releases>. Two things use them,
 and only if you choose to:
 
 - `wirewake update` asks GitHub for the newest release (`-check` only reports). If it is
   newer, it asks, downloads the release, verifies it, and runs the install script from it
-  with the same settings your service already has (interface, names, remote port). You need
-  Go installed, as for a first install, and sudo is asked for once. `-y` skips the question.
+  with the same settings your service already has (interface, names, remote port). It
+  installs the ready-built program for your computer (x86-64 or ARM64 Linux), so Go is not
+  needed; for another system it builds from source, which needs Go. Sudo is asked for once.
+  `-y` skips the question.
 - `-check-updates` (install script: `-u`) makes the service ask GitHub once a day. When a
   newer release exists, the `?` window says so and shows the command above. It is **off by
   default** and the only thing in Wirewake that goes online; it sends nothing but an ordinary
@@ -456,17 +530,23 @@ peer looked up before capture started (or answered from your machine's cache), o
 reached over encrypted DNS, shows only its address.
 SNI inside QUIC is encrypted and is not read.
 
-
 ## Limits
 
 - Tables are capped at 2,000 hosts and 6,000 flows; the view shows at most 500
   and 700. The header reports "over limit or lost".
 - Replay assumes private addresses are local, so other private subnets reached
   through a router appear as extra LAN zones.
-- Wi-Fi monitor-mode (radiotap) captures are not supported.
+- Wi-Fi monitor-mode (radiotap) captures are not supported. A feed or file in another link type than Ethernet, Linux "cooked" or raw IP is skipped.
 - Large views are limited by the browser's graphics performance.
   The control room is much lighter than the observatory.
 
+## Security and privacy
+
+The stream shows your traffic metadata and, on `-listen`, has **no authentication**. Keep the
+default loopback address, and use `-remote` (see above) to reach it from other devices. On loopback, foreign `Host` and `Origin` headers are
+refused so that other web pages cannot read it. Anyone who can open the page can
+also forget or rename devices, and read the stored history. Capture files can contain
+sensitive data; none are included here.
 
 ## Tests
 
@@ -481,10 +561,77 @@ go test -run XXX -fuzz=FuzzDecode -fuzztime=60s ./internal/dissect
 cd ui && npm ci && npm run build      # rebuild the UI, then rebuild the binary
 ```
 
-## Security and privacy
+### What has been checked
 
-The stream shows your traffic metadata and, on `-listen`, has **no authentication**. Keep the
-default loopback address, and use `-remote` (see above) to reach it from other devices. On loopback, foreign `Host` and `Origin` headers are
-refused so that other web pages cannot read it. Anyone who can open the page can
-also forget or rename devices, and read the stored history. Capture files can contain
-sensitive data; none are included here.
+- A 41 s, 3,428-packet IPv4 capture: frame, byte, per-host and per-conversation
+  counts matched an independent Scapy parse.
+- Live capture on a virtual machine's Ethernet interface and loopback.
+- About 180,000 synthetic packets/s through the backend in real time, using under
+  one 2.1 GHz core and about 23 MB (flow table full, excess counted).
+- UI in headless Chromium, software rendering, 640×400: on the capture above
+  about 14 fps with glow and trails, 36 without; about 4 to 5 fps on a stress
+  scene (100 hosts, 5,000 packets/s). A GPU should do much better, unmeasured.
+
+- Control room, same renderer: 60 fps on the capture at 640×400 and 1440×900;
+  on the stress scene about 40 and 20 to 25 fps. At 1440×900 the observatory managed
+  only about 3 fps in software, so it depends on a GPU.
+
+- Alerts, in both themes, on a generated capture where two devices join late.
+- Both themes in headless Chromium: the legend's highlighting, the icons, the
+  shortened owner names and where the alerts sit.
+- Service install and removal with stand-ins for `sudo`, `systemctl` and
+  `notify-send`. Not yet run on a real systemd session or notification daemon, and
+  the UI has not been tried in Firefox.
+- Ownership with an npm mirror of the IPtoASN data (about 489,000 ranges, no
+  country column): loads in under half a second using about 36 MB, and 400
+  lookups matched a separate linear search.
+
+- Timeline in both themes on a generated capture, and holding a live view on a
+  virtual machine's interface. Compressed snapshots measured 17 to 39 KB each on
+  synthetic traffic (12 to 250 LAN hosts), so 15 minutes is about 15 to 35 MB.
+- Notifications and the install script against stand-ins for `notify-send`,
+  `sudo` and `systemctl`.
+- Hourly traffic and the three extra alerts: unit and race tests (counting, saving and
+  reading back, each rule firing once and not when off, too little history, nights not
+  listened to, the wording) and, in headless Chromium against generated traffic, the
+  switches and the chart.
+- Feed mode: unit tests (packets re-stamped on arrival, an ended feed reported, non-captures
+  refused, `-local`) and the real program fed a paced generated capture on standard input,
+  with the page showing the hosts.
+- Ready-built programs: the release script run on a scratch copy (both programs built,
+  listed, signed and verified), the real update code fetching them through a local stand-in
+  for GitHub, and the install script's `-b` path run with stubbed privileges (an unusable
+  program is refused and the old one kept).
+- Updates: unit tests (version comparison, refusing wrong, altered, unsigned or incomplete
+  releases, unsafe zip contents and non-https addresses, keeping the service's settings),
+  and a rehearsal of the maintainer's release script followed by the real update code
+  verifying its output through a local stand-in for GitHub.
+- Remote access: unit tests (pairing once, expiry, rate limits, cookie handling and storage,
+  revoking and cutting open streams, the certificate, the local-only pairing endpoints) and,
+  against the real program, pairing with curl and in headless Chromium at phone size, the
+  map streaming over HTTPS, unpairing, and the QR code read back by OpenCV.
+- Since v0.1 was first built: remembered view settings and Restore defaults, pausing
+  notifications, quiet hours (including across midnight and a clock change), the past-week
+  grid (also after a restart), device notes, the stats panel, Export CSV (including text
+  that starts like a formula), Save map as image in both themes, the Space key after dragging
+  the timeline, notes in notifications, and the pending-update notice. These were run in
+  headless Chromium against generated traffic and with unit and race tests.
+
+### What has not
+- The service on a real systemd session.
+- A real notification being held back by a pause or quiet hours, and the version line of
+  `doctor` against a real service (its pieces are tested).
+- Firefox, for anything above.
+- A real router as the feed source, and the arm64 program on real ARM hardware.
+- Updating against real GitHub: nothing was published when this was written, so the
+  download, the install script run by `wirewake update` and the service restart are untested
+  end to end.
+- Remote access from a real phone: the camera scan, a real phone's certificate warning,
+  and a different address after a DHCP change.
+
+- Real hardware, Wi-Fi, VPN/tunnel interfaces or promiscuous mode.
+- A GPU-backed browser.
+- IPv6, mDNS, LLDP, CDP and DHCP against real-world captures.
+- The timeline over a long session on real hardware, and in Firefox.
+- The file downloaded directly from iptoasn.com.
+- macOS and Windows live capture (not implemented).
