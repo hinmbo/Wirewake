@@ -39,6 +39,7 @@ const historyBytes = 64 << 20
 
 type options struct {
 	pcap, iface, listen, oui   string
+	feed, local                string
 	synthetic, summary         bool
 	asn, known                 string
 	learn, history, away       time.Duration
@@ -68,6 +69,8 @@ func main() {
 	}
 	var o options
 	flag.StringVar(&o.pcap, "pcap", "", "pcap/pcapng file to replay")
+	flag.StringVar(&o.feed, "feed", "", `experimental: follow a pcap stream as live traffic: "-" for standard input, or a file or pipe (for example from tcpdump on a router)`)
+	flag.StringVar(&o.local, "local", "", "networks that count as yours, such as 192.168.1.0/24 (default: guessed from addresses, or the interface's)")
 	flag.StringVar(&o.iface, "iface", "", "interface to capture live (Linux, needs CAP_NET_RAW)")
 	flag.BoolVar(&o.synthetic, "synthetic", false, "generate synthetic traffic")
 	flag.BoolVar(&o.summary, "summary", false, "with -pcap: print a report and exit")
@@ -110,13 +113,13 @@ func main() {
 
 func run(ctx context.Context, o options, out io.Writer) error {
 	n := 0
-	for _, on := range []bool{o.pcap != "", o.iface != "", o.synthetic} {
+	for _, on := range []bool{o.pcap != "", o.iface != "", o.synthetic, o.feed != ""} {
 		if on {
 			n++
 		}
 	}
 	if n != 1 {
-		return errors.New("choose exactly one of -pcap, -iface or -synthetic (-h for help)")
+		return errors.New("choose exactly one of -pcap, -iface, -feed or -synthetic (-h for help)")
 	}
 	oui, _, err := engine.LoadOUI(o.oui)
 	if err != nil {
@@ -151,6 +154,12 @@ func run(ctx context.Context, o options, out io.Writer) error {
 	// By default a list is kept for each network; -known names a single one.
 	var roam *roaming
 	path := o.known
+	if path == "" && o.feed != "" {
+		// A feed has no interface to tell networks apart by, so it keeps one list.
+		if dir, err := os.UserConfigDir(); err == nil {
+			path = defaultKnownPath(dir, "feed")
+		}
+	}
 	if path == "" && o.iface != "" {
 		if dir, err := os.UserConfigDir(); err == nil {
 			own := filepath.Join(dir, "wirewake")
@@ -182,6 +191,7 @@ func run(ctx context.Context, o options, out io.Writer) error {
 	var lost atomic.Uint64
 	var replay *capture.Replayer
 	var live *capture.Live
+	var feedSrc capture.Source
 	info := stream.Source{Speed: 1}
 	now := time.Now
 
@@ -192,6 +202,15 @@ func run(ctx context.Context, o options, out io.Writer) error {
 		}
 		info.Mode, info.Name = "live", o.iface
 		cfg.LocalNets = interfaceNets(o.iface)
+	case o.feed != "":
+		if feedSrc, err = capture.OpenStream(o.feed, os.Stdin); err != nil {
+			return err
+		}
+		name := "feed"
+		if o.feed != "-" {
+			name = "feed: " + filepath.Base(o.feed)
+		}
+		info.Mode, info.Name = "live", name
 	default:
 		open := func() (capture.Source, error) { return capture.OpenFile(o.pcap) }
 		info.Mode, info.Name = "replay", filepath.Base(o.pcap)
@@ -212,8 +231,15 @@ func run(ctx context.Context, o options, out io.Writer) error {
 	}
 
 	// Pausing covers the page's own notifications too, so it exists without -notify.
+	if o.local != "" {
+		nets, err := parsePrefixes(o.local)
+		if err != nil {
+			return fmt.Errorf("-local: %w", err)
+		}
+		cfg.LocalNets = append(cfg.LocalNets, nets...)
+	}
 	pausedFile := ""
-	if o.iface != "" {
+	if o.iface != "" || o.feed != "" {
 		if dir, err := os.UserConfigDir(); err == nil {
 			pausedFile = filepath.Join(dir, "wirewake", "paused")
 		}
@@ -383,6 +409,10 @@ func run(ctx context.Context, o options, out io.Writer) error {
 	go func() {
 		if live != nil {
 			failed <- readLive(ctx, live, events, &lost)
+			return
+		}
+		if feedSrc != nil {
+			failed <- readFeed(ctx, feedSrc, events, &lost)
 			return
 		}
 		send := func(ev engine.Event) {
