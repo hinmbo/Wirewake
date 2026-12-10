@@ -135,10 +135,10 @@ func TestParseAddrRejectsJunk(t *testing.T) {
 }
 
 func TestCleanLimits(t *testing.T) {
-	if got := clean(strings.Repeat("é", 100)); len([]rune(got)) != maxName {
+	if got := Clean(strings.Repeat("é", 100)); len([]rune(got)) != maxName {
 		t.Errorf("clean kept %d runes", len([]rune(got)))
 	}
-	if got := clean("a\x00b\nc"); got != "abc" {
+	if got := Clean("a\x00b\nc"); got != "abc" {
 		t.Errorf("clean = %q", got)
 	}
 }

@@ -26,6 +26,7 @@ func (e *Engine) dropStale(now time.Time) {
 		return
 	}
 	e.staleAt = now
+	e.dropStalePrograms(now)
 	dropped := 0
 	for mac, k := range e.known {
 		if k.Last.IsZero() || now.Sub(k.Last) <= e.cfg.ForgetAfter || k.Label != "" || k.Watch || e.labels[mac] != "" {

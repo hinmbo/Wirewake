@@ -80,6 +80,7 @@ type Rules struct {
 	NewBusy bool // a new device sends a lot to the internet soon after it appears
 	Usage   bool // a watched device is far busier than usual
 	Night   bool // a device that is quiet overnight is not
+	Program bool // a program uses the network for the first time
 }
 
 // The limits behind the rules. They are deliberately plain, and not settings.

@@ -103,4 +103,5 @@ func (e *Engine) alert(a model.Alert) {
 func (e *Engine) Flush() {
 	e.dirty = e.dirty || e.unsaved
 	e.saveDevices()
+	e.savePrograms(e.current, true)
 }

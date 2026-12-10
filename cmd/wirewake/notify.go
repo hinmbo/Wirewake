@@ -68,7 +68,7 @@ func (n *notifier) observe(s model.Snapshot) {
 		}
 		// Kept in the journal either way.
 		line := title + ": " + strings.ReplaceAll(body, "\n", " · ")
-		if !strings.Contains(line, a.MAC) {
+		if a.MAC != "" && !strings.Contains(line, a.MAC) {
 			line += " (" + a.MAC + ")"
 		}
 		log.Printf("notice: %s", line)
@@ -99,6 +99,13 @@ func (n *notifier) announce(title, body string) {
 
 // wording is a short headline and, under it, the details.
 func wording(s model.Snapshot, a model.Alert, network string) (title, body string) {
+	if a.Program != "" {
+		body = clean(a.Program) + " had not used the network before"
+		if network != "" {
+			body = network + " · " + body
+		}
+		return "New program using the network", body
+	}
 	var name, vendor, addr string
 	for _, h := range s.Hosts {
 		if h.ID != a.HostID {

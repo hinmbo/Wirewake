@@ -59,6 +59,7 @@ func (e *Engine) attribute(r dissect.Record, src, dst *host) {
 		p.down += uint64(r.Length)
 		remote = src
 	}
+	e.recordProgram(name, r.TS, uint64(r.Length))
 	p.winBytes += uint64(r.Length)
 	p.last = r.TS
 	if remote.zone != model.ZoneMulticast {

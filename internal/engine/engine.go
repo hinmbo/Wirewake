@@ -65,6 +65,12 @@ type Config struct {
 	Keep        func(mac string) bool
 	Pruned      func(n int)
 
+	// KnownPrograms are the programs that have used the network before, with
+	// when the list was started; SavePrograms is called as it changes.
+	KnownPrograms []KnownProgram
+	ProgramsSince time.Time
+	SavePrograms  func(list []KnownProgram, since time.Time)
+
 	// Programs names the program behind this computer's own connections. Nil
 	// where that cannot be known.
 	Programs Programs
@@ -165,13 +171,17 @@ type Engine struct {
 	epoch    int
 	lastTick time.Time
 
-	known     map[string]*Known         // by MAC
-	listened  *Slots                    // when this list's network was being heard
-	rules     Rules                     // the extra alerts that are on
-	use       map[dissect.MAC]*tally    // traffic counted since the last tick
-	external  map[string]uint64         // by MAC: bytes with the internet, while the device is young
-	fired     map[string]time.Time      // when each extra alert last went off
-	fresh     map[string]bool           // MACs alerted on
+	known     map[string]*Known        // by MAC
+	listened  *Slots                   // when this list's network was being heard
+	rules     Rules                    // the extra alerts that are on
+	use       map[dissect.MAC]*tally   // traffic counted since the last tick
+	external  map[string]uint64        // by MAC: bytes with the internet, while the device is young
+	fired     map[string]time.Time     // when each extra alert last went off
+	fresh     map[string]bool          // MACs alerted on
+	kprogs    map[string]*KnownProgram // every program seen, with its week
+	progSince time.Time                // when the list of programs was started
+	progDirty bool                     // it has unsaved changes
+	progSaved time.Time
 	progs     map[string]*progUse       // this computer's programs, by name
 	staleAt   time.Time                 // when the list was last checked for stale devices
 	forgotten map[string]bool           // MACs forgotten; true once heard again
@@ -217,7 +227,14 @@ func New(cfg Config) *Engine {
 	if cfg.Learn <= 0 {
 		cfg.Learn = time.Minute
 	}
-	e := &Engine{cfg: cfg, held: cfg.Hold, rules: cfg.Rules}
+	e := &Engine{cfg: cfg, held: cfg.Hold, rules: cfg.Rules, kprogs: map[string]*KnownProgram{}, progSince: cfg.ProgramsSince}
+	for _, kp := range cfg.KnownPrograms {
+		if kp.Name != "" && len(e.kprogs) < maxKnownPrograms {
+			c := kp
+			c.Usage = slices.Clone(kp.Usage)
+			e.kprogs[kp.Name] = &c
+		}
+	}
 	e.resetLabels()
 	e.Reset()
 	return e
@@ -770,6 +787,12 @@ func (e *Engine) Tick(now time.Time) model.Snapshot {
 		e.checkRules(now, e.flushUsage(now))
 		if e.learned {
 			e.dropStale(now)
+		}
+		if e.cfg.Programs != nil {
+			if e.progSince.IsZero() {
+				e.progSince, e.progDirty = now, true
+			}
+			e.savePrograms(now, false)
 		}
 	}
 	e.saveDevices()

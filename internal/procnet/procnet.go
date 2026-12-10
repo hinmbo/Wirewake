@@ -170,19 +170,19 @@ func (t *Table) owners(socks map[uint64]socket) map[uint64]string {
 func (t *Table) nameOf(pid string) string {
 	if exe, err := os.Readlink(filepath.Join(t.root, pid, "exe")); err == nil {
 		exe = strings.TrimSuffix(exe, " (deleted)")
-		if n := clean(filepath.Base(exe)); n != "" && n != "." && n != "/" {
+		if n := Clean(filepath.Base(exe)); n != "" && n != "." && n != "/" {
 			return n
 		}
 	}
 	if b, err := os.ReadFile(filepath.Join(t.root, pid, "comm")); err == nil {
-		return clean(strings.TrimSpace(string(b)))
+		return Clean(strings.TrimSpace(string(b)))
 	}
 	return ""
 }
 
-// clean keeps a name short and printable: it comes from a file name, which a
+// Clean keeps a name short and printable: it comes from a file name, which a
 // program can choose freely.
-func clean(s string) string {
+func Clean(s string) string {
 	s = strings.Map(func(r rune) rune {
 		if r < ' ' || r == 0x7f || r > 0x7e && r < 0xa0 {
 			return -1

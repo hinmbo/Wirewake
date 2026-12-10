@@ -11,7 +11,7 @@ import (
 const rulesFile = "rules.txt"
 
 // ruleNames are the extra alerts, in the order the page lists them.
-var ruleNames = []string{"newbusy", "usage", "night"}
+var ruleNames = []string{"newbusy", "usage", "night", "program"}
 
 // loadRules reads the switched-on rules, one name a line. A missing file has none.
 func loadRules(dir string) engine.Rules {
@@ -35,6 +35,8 @@ func setRule(r *engine.Rules, name string, on bool) bool {
 		r.Usage = on
 	case "night":
 		r.Night = on
+	case "program":
+		r.Program = on
 	default:
 		return false
 	}
@@ -50,7 +52,7 @@ func saveRules(dir string, r engine.Rules) error {
 	for _, n := range ruleNames {
 		var t engine.Rules
 		setRule(&t, n, true)
-		if (t.NewBusy && r.NewBusy) || (t.Usage && r.Usage) || (t.Night && r.Night) {
+		if (t.NewBusy && r.NewBusy) || (t.Usage && r.Usage) || (t.Night && r.Night) || (t.Program && r.Program) {
 			b.WriteString(n + "\n")
 		}
 	}

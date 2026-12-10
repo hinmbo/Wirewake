@@ -113,6 +113,9 @@ type Alert struct {
 	// "night"), and a sentence of numbers saying why.
 	Rule   string `json:"rule,omitempty"`
 	Detail string `json:"detail,omitempty"`
+
+	// For an alert that a program has started using the network for the first time.
+	Program string `json:"program,omitempty"`
 }
 
 // Device is an entry in the list of known local stations.

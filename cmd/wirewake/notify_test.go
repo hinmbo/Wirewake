@@ -120,6 +120,7 @@ func TestWording(t *testing.T) {
 		{model.Alert{HostID: "tv", MAC: "m"}, "Home", "New device on Home|192.168.1.10\nAcme · m"},
 		{model.Alert{HostID: "anon", MAC: "m", Random: true}, "", "New device on your network|192.168.1.11\nPrivate address · m"},
 		{model.Alert{HostID: "gone", MAC: "m"}, "", "New device on your network|m"},
+		{model.Alert{Program: "newapp"}, "", "New program using the network|newapp had not used the network before"},
 		{model.Alert{HostID: "anon", MAC: "m", Random: true, Same: "aa"}, "", "New device on your network|192.168.1.11\nPrivate address · m\nSame name as Annas-iPhone, which has gone quiet. Perhaps it changed its private address."},
 	} {
 		title, body := wording(s, c.alert, c.network)
