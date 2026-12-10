@@ -46,6 +46,9 @@ type Source struct {
 	Available string `json:"update_available,omitempty"`
 	// Changes whenever a device note does; the notes are fetched from /notes.
 	NotesRev int `json:"notes_rev,omitempty"`
+	// The record of alerts is kept, and changes whenever AlertRev does.
+	AlertRev  int  `json:"alert_rev,omitempty"`
+	AlertKept bool `json:"alert_kept,omitempty"`
 	// Changes whenever a tag does; the tags are fetched from /tags. SilentTags
 	// are those whose devices send no desktop notifications.
 	TagsRev    int      `json:"tags_rev,omitempty"`
@@ -70,6 +73,23 @@ type Network struct {
 	Current bool   `json:"current,omitempty"`
 }
 
+// AlertEntry is one line of the record of alerts.
+type AlertEntry struct {
+	Time    int64  `json:"time"` // Unix seconds
+	Kind    string `json:"kind"` // new, back, watched, newbusy, usage, night or program
+	MAC     string `json:"mac,omitempty"`
+	Title   string `json:"title"`
+	Body    string `json:"body,omitempty"`
+	Network string `json:"network,omitempty"`
+}
+
+// ProgramWeek is one program's traffic over the past seven days.
+type ProgramWeek struct {
+	Name  string `json:"name"`
+	Bytes uint64 `json:"bytes"`
+	Last  int64  `json:"last"`
+}
+
 // Presence is one device's past week, in slots of SlotSeconds from the epoch.
 type Presence struct {
 	SlotSeconds int64      `json:"slot"`
@@ -91,6 +111,7 @@ type Rules struct {
 	NewBusy bool `json:"newbusy"`
 	Usage   bool `json:"usage"`
 	Night   bool `json:"night"`
+	Program bool `json:"program"`
 }
 
 // QuietHours are times of day, "HH:MM", between which notifications are held.
@@ -116,7 +137,7 @@ type Span struct {
 
 // Command is a control request from a client.
 type Command struct {
-	Cmd   string  `json:"cmd"` // pause, resume, speed, restart, forget, merge, name, note, tags, silence, watch, mute, quiet, network, record or drop
+	Cmd   string  `json:"cmd"` // pause, resume, speed, restart, forget, merge, clearalerts, name, note, tags, silence, watch, mute, quiet, network, record or drop
 	Value float64 `json:"value"`
 	MAC   string  `json:"mac"` // a device's, or a router's for the network commands
 	Name  string  `json:"name"`
@@ -128,6 +149,12 @@ const maxClients = 16
 type Server struct {
 	// History, if set before use, keeps past snapshots for /history.
 	History *history.Store
+	// AlertLog, if set, answers /alerts with the record of alerts, newest first.
+	AlertLog func() []AlertEntry
+
+	// ProgramWeek, if set, answers /programs with the busiest programs of the past week.
+	ProgramWeek func() []ProgramWeek
+
 	// Presence, if set, answers /presence for a device by its MAC.
 	Presence func(mac string) (Presence, bool)
 	// Version, if set, is what /version says, so that `doctor` can ask a running service.
@@ -221,6 +248,8 @@ func (s *Server) handler(loopbackOnly bool) http.Handler {
 	mux.HandleFunc("GET /history", s.past)
 	mux.HandleFunc("GET /presence", s.presence)
 	mux.HandleFunc("GET /notes", s.notes)
+	mux.HandleFunc("GET /alerts", s.alerts)
+	mux.HandleFunc("GET /programs", s.programWeek)
 	mux.HandleFunc("GET /tags", s.tags)
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -292,6 +321,28 @@ func (s *Server) presence(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	json.NewEncoder(w).Encode(p)
+}
+
+// programWeek serves what the programs on this computer moved in the past week.
+func (s *Server) programWeek(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) || s.ProgramWeek == nil {
+		http.Error(w, "not available", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(s.ProgramWeek())
+}
+
+// alerts serves the record of alerts.
+func (s *Server) alerts(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) || s.AlertLog == nil {
+		http.Error(w, "not available", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(s.AlertLog())
 }
 
 // notes serves what the user wrote about their devices.

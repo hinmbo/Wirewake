@@ -255,6 +255,11 @@ func run(ctx context.Context, o options, out io.Writer) error {
 		notesFile = filepath.Join(filepath.Dir(pausedFile), "notes.txt")
 	}
 	deviceNotes := openNotes(notesFile)
+	alertsFile := ""
+	if pausedFile != "" {
+		alertsFile = filepath.Join(filepath.Dir(pausedFile), alertLogFile)
+	}
+	alerts := openAlertLog(alertsFile, time.Now)
 	tagsDir := ""
 	if pausedFile != "" {
 		tagsDir = filepath.Dir(pausedFile)
@@ -270,6 +275,9 @@ func run(ctx context.Context, o options, out io.Writer) error {
 		}
 	}
 	if o.iface != "" && o.programs && runtime.GOOS == "linux" {
+		if dir, err := os.UserConfigDir(); err == nil {
+			useKnownPrograms(&cfg, filepath.Join(dir, "wirewake", programsFile))
+		}
 		table := procnet.New()
 		table.Refresh()
 		go table.Run(ctx)
@@ -331,6 +339,10 @@ func run(ctx context.Context, o options, out io.Writer) error {
 			case events <- ev:
 			case <-ctx.Done():
 			}
+			return
+		}
+		if c.Cmd == "clearalerts" {
+			alerts.clear()
 			return
 		}
 		if c.Cmd == "merge" { // the device at MAC is now the one at Name
@@ -398,6 +410,31 @@ func run(ctx context.Context, o options, out io.Writer) error {
 	srv.Version = version
 	if remoteAuth != nil {
 		srv.Manage = remoteAuth.Manage(remoteBase)
+	}
+	if alertsFile != "" {
+		srv.AlertLog = alerts.all
+	}
+	if cfg.Programs != nil {
+		srv.ProgramWeek = func() []stream.ProgramWeek {
+			answer := make(chan []engine.ProgramWeek, 1)
+			ask := engine.Event{Do: func() { answer <- eng.ProgramWeek() }}
+			select {
+			case events <- ask:
+			case <-ctx.Done():
+				return nil
+			}
+			select {
+			case week := <-answer:
+				out := make([]stream.ProgramWeek, len(week))
+				for i, p := range week {
+					out[i] = stream.ProgramWeek{Name: p.Name, Bytes: p.Bytes, Last: p.Last.Unix()}
+				}
+				return out
+			case <-time.After(2 * time.Second):
+			case <-ctx.Done():
+			}
+			return nil
+		}
 	}
 	srv.Notes = deviceNotes.all
 	srv.Tags = deviceTags.all
@@ -493,7 +530,7 @@ func run(ctx context.Context, o options, out io.Writer) error {
 				m.Source.MutedUntil = quiet.ends()
 				m.Source.QuietHours = &stream.QuietHours{On: quiet.hours.on, From: clockText(quiet.hours.from),
 					To: clockText(quiet.hours.to), Now: quiet.scheduled()}
-				m.Source.Rules = &stream.Rules{NewBusy: rules.NewBusy, Usage: rules.Usage, Night: rules.Night}
+				m.Source.Rules = &stream.Rules{NewBusy: rules.NewBusy, Usage: rules.Usage, Night: rules.Night, Program: rules.Program}
 				if remoteInfo != nil {
 					ri := *remoteInfo
 					ri.Paired = len(remoteAuth.Devices())
@@ -511,6 +548,10 @@ func run(ctx context.Context, o options, out io.Writer) error {
 				if replay != nil {
 					st := replay.Status()
 					m.Source.Paused, m.Source.Ended, m.Source.Speed = st.Paused, st.Ended, st.Speed
+				}
+				if alertsFile != "" {
+					alerts.observe(s, m.Source.Network)
+					m.Source.AlertKept, m.Source.AlertRev = true, alerts.revision()
 				}
 				if err := srv.Publish(m); err != nil {
 					log.Printf("publish: %v", err)
