@@ -1,5 +1,18 @@
 # Changes
 
+## 0.4
+
+- **Alert history.** Every alert is written to `~/.config/wirewake/alerts.txt` (kept 90 days,
+  at most 5000), whatever the notification, pause and quiet-hours settings. The page has an
+  **Alert history** section with search, Export CSV and Clear. Live capture only.
+- **Programs, kept.** Wirewake now remembers each program's traffic by the hour for a week
+  (`~/.config/wirewake/programs.txt`), and the Programs panel lists the busiest of the past
+  7 days under the live ones.
+- **New-program alert** (off until ticked). A program that has never used the network before
+  raises an alert, after a first day of learning which programs are normal.
+- `scripts/release.sh --publish` pushes, tags and creates the GitHub release in one go,
+  with this version's part of the changelog as the notes. It asks first.
+
 ## 0.3
 
 - **Private addresses.** A new private MAC whose hostname matches an earlier device that has

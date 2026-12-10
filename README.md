@@ -14,7 +14,7 @@ Contents: [Quick start](#quick-start) · [Run in the background](#run-in-the-bac
 [New device alerts](#new-device-alerts) · [One list per network](#one-list-per-network) ·
 [Checking and updating](#checking-and-updating) · [Without Go](#without-go) · [Past week](#past-week) ·
 [Stats, notes and export](#stats-notes-and-export) · [Flags](#flags) · [Using the UI](#using-the-ui) ·
-[Private addresses](#private-addresses) · [Programs](#which-program-is-talking) · [Looking back](#looking-back) · [From your router](#watching-from-your-router-experimental) · [From a phone](#from-a-phone-or-another-computer) · [Security and privacy](#security-and-privacy) · [Tests](#tests) ·
+[Private addresses](#private-addresses) · [Alert history](#alert-history) · [Programs](#which-program-is-talking) · [Looking back](#looking-back) · [From your router](#watching-from-your-router-experimental) · [From a phone](#from-a-phone-or-another-computer) · [Security and privacy](#security-and-privacy) · [Tests](#tests) ·
 [Changes](CHANGELOG.md)
 
 ## Quick start
@@ -161,6 +161,16 @@ addresses do not pile up. Anything you named, watched, wrote a note on or tagged
 good, and so does a device whose last-heard time was never recorded. A device that comes
 back later alerts as new again. The program logs how many it dropped.
 
+### Alert history
+
+Every alert is also written to `~/.config/wirewake/alerts.txt`, whatever the notification
+switch, pause or quiet hours say: those hold back a notice, not the record. The **Alert
+history** section in the left panel lists the latest, newest first, with a search box (name,
+MAC, kind, network or date), **Export CSV** for the lot and **Clear** to forget it all.
+Clicking an entry with a device searches for that device. Records are kept for 90 days, at
+most 5,000, and the file is readable only by you. It is written for live capture and the
+router feed, never for a replay or the generated traffic.
+
 ## One list per network
 
 On a live capture, a network is recognised by its router's hardware address, read
@@ -179,6 +189,9 @@ Everything is in `~/.config/wirewake` (under `sudo`, root's), readable only by y
 |---|---|
 | `networks.txt` | each router's MAC, your name for the network, when it was last connected to, and whether to record |
 | `names.txt` | your names for devices |
+| `alerts.txt` | the record of alerts shown in Alert history |
+| `programs.txt` | the programs that have used the network, with their past week |
+| `rules.txt` | which extra alerts are on |
 | `net-<router MAC>.txt` | that network's devices: MAC, first and last heard, network name, your name |
 
 The list kept by earlier versions (`known-<interface>.txt`) is taken over by the
@@ -393,6 +406,19 @@ files of your own programs, as any user can, and sends nothing.
   nothing to look at. Paired remote devices see the same list as the local page does.
 - `-programs=false` turns it off.
 
+**The past week.** Wirewake keeps each program's traffic by the hour for seven days
+(`~/.config/wirewake/programs.txt`), so the panel can also list the busiest programs of the
+past 7 days under the live ones, and the list survives a restart. A program not seen for
+`-forget-days` (90) is dropped.
+
+**A program uses the network for the first time** is a fourth extra alert, off until you tick
+it (it only appears where programs can be seen). It remembers every program that has used
+the network and alerts when a new one does: a freshly installed app, or an unknown file
+making connections. The first 24 hours after the list is started only learn quietly, because
+at first every program that has not happened to talk yet looks new. A program that is
+renamed or reinstalled elsewhere counts as new. Edit `programs.txt` (one program a line) only
+while Wirewake is stopped, or delete a line to see the alert again.
+
 ## Who owns external addresses
 
 Download the combined file from [IPtoASN](https://iptoasn.com)
@@ -601,5 +627,6 @@ default loopback address, and use `-remote` (see above) to reach it from other d
 refused so that other web pages cannot read it. Anyone who can open the page can
 also forget or rename devices, and read the stored history. Capture files can contain
 sensitive data; none are included here. The list of programs shows which of your programs
-use the network, to anyone who can open the page, including paired devices.
+use the network, and the alert history lists every alert, to anyone who can open the page,
+including paired devices. Both are also kept in plain files in `~/.config/wirewake`.
 
