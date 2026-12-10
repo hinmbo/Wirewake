@@ -1,5 +1,17 @@
 # Changes
 
+## 0.3
+
+- **Private addresses.** A new private MAC whose hostname matches an earlier device that has
+  gone quiet is flagged, with a **Same device as ...** button that joins the two (name, watch,
+  note, tags, first-seen date and history move over). Never automatic.
+- **Programs here.** On Linux with live capture, the left panel shows which of your programs
+  are using the network, with a filter on the map and a row in each host's details.
+  `-programs=false` turns it off.
+- **Old devices tidy themselves.** A device not heard for 90 days (`-forget-days`, 0 to keep
+  all) is dropped unless you named, watched, noted or tagged it.
+- A GitHub Actions workflow runs the checks on every push and pull request.
+
 ## 0.2
 
 - Experimental: watch a router with `-feed -` reads a capture streamed from `tcpdump` over ssh as live traffic,
