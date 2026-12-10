@@ -11,10 +11,10 @@ export interface Flow extends Counters {
 }
 export interface Subnet extends Counters { id: string; kind: string; members: number }
 export interface Burst { edge_id: string; direction: "forward" | "reverse"; intensity: number; category: string }
-export interface Source { mode: "live" | "replay" | "synthetic"; name: string; paused: boolean; ended: boolean; speed: number; notifies?: boolean; version?: string; muted_until?: number; notes_rev?: number; update_pending?: string; update_available?: string; tags_rev?: number; silent_tags?: string[]; quiet_hours?: { on: boolean; from: string; to: string; now: boolean }; remote?: { addr: string; fingerprint: string; paired: number }; rules?: { newbusy: boolean; usage: boolean; night: boolean }; programs?: boolean;
+export interface Source { mode: "live" | "replay" | "synthetic"; name: string; paused: boolean; ended: boolean; speed: number; notifies?: boolean; version?: string; muted_until?: number; notes_rev?: number; update_pending?: string; update_available?: string; tags_rev?: number; silent_tags?: string[]; quiet_hours?: { on: boolean; from: string; to: string; now: boolean }; remote?: { addr: string; fingerprint: string; paired: number }; rules?: { newbusy: boolean; usage: boolean; night: boolean; program: boolean }; programs?: boolean; alert_kept?: boolean; alert_rev?: number;
   router?: string; network?: string; unrecognised?: boolean; not_recording?: boolean; networks?: SavedNetwork[] }
 export interface SavedNetwork { router: string; name?: string; devices: number; last?: number; off?: boolean; current?: boolean }
-export interface Alert { id: number; time: number; host_id: string; mac: string; random: boolean; away?: number; watched?: boolean; rule?: "newbusy" | "usage" | "night"; detail?: string; same?: string }
+export interface Alert { id: number; time: number; host_id: string; mac: string; random: boolean; away?: number; watched?: boolean; rule?: "newbusy" | "usage" | "night"; detail?: string; same?: string; program?: string }
 export interface Device { mac: string; host_id?: string; name?: string; label?: string; first?: number; new?: boolean; here?: boolean; last?: number; watched?: boolean; random?: boolean; same?: string }
 export interface Program { name: string; up: number; down: number; bps: number; idle: number; peers?: string[] }
 export interface Snapshot {

@@ -131,10 +131,10 @@ export class Alerts {
   private banner(alert: Alert): Banner {
     const root = document.createElement("div"), open = document.createElement("button"), close = document.createElement("button");
     const title = document.createElement("strong"), text = document.createElement("span");
-    root.className = alert.away || alert.rule ? "banner back" : "banner";
+    root.className = alert.away || alert.rule || alert.program ? "banner back" : "banner";
     open.append(title, text);
     open.className = "open";
-    open.onclick = () => this.select({ kind: "host", id: alert.host_id });
+    open.onclick = () => { if (alert.host_id) this.select({ kind: "host", id: alert.host_id }); };
     close.textContent = "×";
     close.className = "close";
     close.setAttribute("aria-label", "Dismiss");
@@ -162,14 +162,14 @@ export class Alerts {
   private desktop(alert: Alert, host?: Host, network?: string) {
     if (this.until || this.quietNow || this.silent(alert.mac) || this.notify.disabled || !this.notify.checked || !("Notification" in window) || Notification.permission !== "granted") return;
     try {
-      const title = alert.away || alert.rule ? heading(alert, host) : `New device on ${network || "your network"}`;
-      const body = [network && (alert.away || alert.rule) ? network : "", describe(alert, host)].filter(Boolean).join(" · ");
+      const title = alert.away || alert.rule || alert.program ? heading(alert, host) : `New device on ${network || "your network"}`;
+      const body = [network && (alert.away || alert.rule || alert.program) ? network : "", describe(alert, host)].filter(Boolean).join(" · ");
       const note = this.noteOf(alert.mac).replace(/\s+/g, " ").trim();
       const text = note ? `${body}\nNote: ${note.length > 100 ? `${note.slice(0, 99)}…` : note}` : body;
-      const n = new Notification(title, { body: text, tag: alert.mac });
+      const n = new Notification(title, { body: text, tag: alert.mac || alert.program });
       n.onclick = () => {
         window.focus();
-        this.select({ kind: "host", id: alert.host_id });
+        if (alert.host_id) this.select({ kind: "host", id: alert.host_id });
         n.close();
       };
     } catch { /* some mobile browsers refuse; the banner remains */ }
@@ -178,6 +178,7 @@ export class Alerts {
 
 // The same wording as the notifications the program sends itself.
 function heading(a: Alert, h?: Host): string {
+  if (a.program) return "New program using the network";
   if (!a.away && !a.rule) return "New device";
   const vendor = !a.random && h?.vendor ? `${h.vendor} device` : undefined;
   const name = h?.label || h?.hostname || vendor || h?.ips?.[0] || (a.rule ? "A device" : "A known device");
@@ -188,6 +189,7 @@ function heading(a: Alert, h?: Host): string {
 }
 
 function describe(a: Alert, h?: Host): string {
+  if (a.program) return `${a.program} had not used the network before.`;
   if (a.rule) return a.detail ?? "";
   if (a.away) return a.watched ? `Quiet for ${span(a.away)}` : `First heard in ${span(a.away)}`;
   const parts = [h ? hostTitle(h) : undefined, a.random ? "Private address" : h?.vendor, h?.ips?.[0], a.mac];

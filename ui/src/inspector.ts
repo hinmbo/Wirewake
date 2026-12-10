@@ -305,7 +305,7 @@ export class Inspector {
 
   // New devices, or known ones back after a long absence.
   private alertList(s: Snapshot, name: (id: string) => string, back: boolean): HTMLElement[] {
-    const list = s.alerts.filter((a) => !!a.away === back).reverse();
+    const list = s.alerts.filter((a) => !a.program && !!a.away === back).reverse();
     if (!list.length) return [];
     return [
       el("h3", `${back ? "Back after a while" : "New devices"} (${list.length})`),

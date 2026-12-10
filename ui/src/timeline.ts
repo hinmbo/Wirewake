@@ -246,7 +246,7 @@ export class Timeline {
       }
       const host = hosts.get(a.host_id);
       b.classList.toggle("back", !!a.away);
-      b.title = `${a.watched ? "Watched device:" : a.away ? "Device back:" : "New device"} ${names.get(a.mac) || (host ? hostTitle(host) : a.mac)} at ${clock(a.time)}`;
+      b.title = a.program ? `New program ${a.program} at ${clock(a.time)}` : `${a.watched ? "Watched device:" : a.away ? "Device back:" : "New device"} ${names.get(a.mac) || (host ? hostTitle(host) : a.mac)} at ${clock(a.time)}`;
       b.setAttribute("aria-label", b.title);
       b.style.setProperty("--at", String(Math.min(1, Math.max(0, (a.time - this.from) / Math.max(1, this.to - this.from)))));
     }

@@ -179,6 +179,7 @@ export class Dock {
     for (const a of s.alerts) {
       if (this.seenAlerts.has(a.id)) continue;
       this.seenAlerts.add(a.id);
+      if (a.program) continue; // no host to point at; the banner and the history have it
       this.changes.unshift({ time: a.time, kind: "host", id: a.host_id, alert: false, device: true,
         text: `${a.away ? "Back:" : "New device"} ${names.get(a.host_id) ?? a.mac}${a.random ? ` · ${PRIVATE_MAC}` : ""}` });
     }

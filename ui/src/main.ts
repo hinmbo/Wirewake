@@ -10,6 +10,7 @@ import { Legend } from "./legend";
 import { SpeedMenu } from "./menu";
 import { Owners } from "./owners";
 import { Programs } from "./programs";
+import { AlertHistory } from "./alerthistory";
 import { closeDrawer, isCompact, revealDetails, setupPanels, togglePanel } from "./panels";
 import { Scene3D, type Selection } from "./scene3d";
 import { Notes } from "./notes";
@@ -71,7 +72,7 @@ const timeline = new Timeline($("timeline"), (past) => {
   badge();
 }, (a) => {
   timeline.seek(a.time + 1);
-  select({ kind: "host", id: a.host_id });
+  if (a.host_id) select({ kind: "host", id: a.host_id });
 });
 // A banner is about the present, so opening one leaves the past.
 const alerts = new Alerts($("banners"), $<HTMLInputElement>("notify"), $("notifyNote"), (s) => {
@@ -84,6 +85,8 @@ const rules = new Rules($("rulesBox"), (rule, on) => client.send("rule", on ? 1 
 const remoteAccess = new RemoteAccess($("remoteBox"), $("remoteOn"));
 const owners = new Owners($("ownersBox"), $<HTMLInputElement>("search"));
 const programs = new Programs($("programsBox"), $<HTMLInputElement>("search"));
+const alertHistory = new AlertHistory($<HTMLDetailsElement>("sec-history"), $("historyBox"), $<HTMLInputElement>("search"),
+  () => client.send("clearalerts"));
 const tagFilter = new TagFilter($("tagsBox"), $<HTMLInputElement>("search"), tags);
 const silentTags = new SilentTags($("silentTags"), tags, (list) => client.send("silence", undefined, undefined, list.join(",")));
 const legend = new Legend($("legend"), filters);
@@ -145,7 +148,7 @@ const client = connect(
   (s) => {
     now = s;
     alerts.apply(s); // warnings continue while looking back
-    rules.update(s.source.rules);
+    rules.update(s.source.rules, !!s.source.programs);
     remoteAccess.update(s.source.remote);
     inspector.record(s);
     dock.record(s);
@@ -222,6 +225,7 @@ function status(s: Snapshot) {
   const src = (now ?? s).source; // playback controls always act on the present
   networks.update(src);
   notes.sync(src.notes_rev ?? 0);
+  alertHistory.sync(!!src.alert_kept, src.alert_rev ?? 0);
   tags.sync(src.tags_rev ?? 0, src.silent_tags ?? []);
   silentTags.render();
   $("version").textContent = src.version ? `Wirewake v${src.version}` : "";
