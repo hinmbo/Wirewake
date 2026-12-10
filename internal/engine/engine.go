@@ -58,6 +58,17 @@ type Config struct {
 	Renamed   func(mac, label string)
 	Elsewhere func(mac string) bool
 
+	// ForgetAfter drops a device not heard for this long, unless the user has
+	// named, watched, noted or tagged it (Keep says whether it has a note or a
+	// tag). Pruned hears how many went. 0 keeps every device.
+	ForgetAfter time.Duration
+	Keep        func(mac string) bool
+	Pruned      func(n int)
+
+	// Programs names the program behind this computer's own connections. Nil
+	// where that cannot be known.
+	Programs Programs
+
 	// Hold starts with device tracking paused, until it is known which network's
 	// list applies. See Join.
 	Hold bool
@@ -161,6 +172,8 @@ type Engine struct {
 	external  map[string]uint64         // by MAC: bytes with the internet, while the device is young
 	fired     map[string]time.Time      // when each extra alert last went off
 	fresh     map[string]bool           // MACs alerted on
+	progs     map[string]*progUse       // this computer's programs, by name
+	staleAt   time.Time                 // when the list was last checked for stale devices
 	forgotten map[string]bool           // MACs forgotten; true once heard again
 	dirty     bool                      // known has unsaved changes
 	heard     map[dissect.MAC]time.Time // when each station last sent
@@ -219,6 +232,7 @@ func (e *Engine) Reset() {
 	e.onLink = map[netip.Prefix]bool{}
 	e.names, e.named = map[netip.Addr]*nameHint{}, nil
 	e.flows = map[flowKey]*flow{}
+	e.progs = map[string]*progUse{}
 	e.total, e.dropped, e.seq, e.lastTick = meter{}, 0, 0, time.Time{}
 	e.resetDevices()
 	e.epoch++
@@ -535,6 +549,7 @@ func (e *Engine) Process(r dissect.Record) {
 		dst = e.endpoint(r.DstIP, r.DstMAC)
 	}
 	e.applyHints(r, src, dst)
+	e.attribute(r, src, dst)
 	if src == nil {
 		return
 	}
@@ -753,10 +768,21 @@ func (e *Engine) Tick(now time.Time) model.Snapshot {
 		}
 		s.Learning = e.checkDevices(now)
 		e.checkRules(now, e.flushUsage(now))
+		if e.learned {
+			e.dropStale(now)
+		}
 	}
 	e.saveDevices()
 	s.Devices, s.DeviceCount = e.deviceList(now), len(e.known)
 	s.Alerts = append([]model.Alert{}, e.alerts...)
+	if len(s.Alerts) > 0 {
+		idx := e.sameIndex()
+		for i, a := range s.Alerts {
+			if a.Away == 0 && a.Rule == "" {
+				s.Alerts[i].Same = e.sameAs(idx, a.MAC, now)
+			}
+		}
+	}
 
 	zones := map[string]*model.SubnetCluster{}
 	for id, h := range e.hosts {
@@ -823,6 +849,7 @@ func (e *Engine) Tick(now time.Time) model.Snapshot {
 	for _, z := range zones {
 		s.Subnets = append(s.Subnets, *z)
 	}
+	s.Programs = e.programList(now, dt)
 	s.Totals = model.Totals{Counters: e.total.counters(), Hosts: len(e.hosts), Flows: len(e.flows), Dropped: e.dropped}
 
 	// Busiest first, with ID tie-breaks so output is deterministic.

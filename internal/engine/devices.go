@@ -44,6 +44,7 @@ func (e *Engine) resetDevices() {
 	}
 	e.use, e.external, e.fired = map[dissect.MAC]*tally{}, map[string]uint64{}, map[string]time.Time{}
 	e.fresh = map[string]bool{}
+	e.staleAt = time.Time{}
 	e.forgotten = map[string]bool{}
 	e.alerts = nil
 	e.started = time.Time{}
@@ -212,8 +213,12 @@ func (e *Engine) deviceList(now time.Time) []model.Device {
 		}
 	}
 	out := make([]model.Device, 0, len(e.known))
+	idx := e.sameIndex()
 	for mac, k := range e.known {
-		d := model.Device{MAC: mac, HostID: present[mac], Name: k.Name, Label: k.Label, New: e.fresh[mac], Watched: k.Watch}
+		d := model.Device{MAC: mac, HostID: present[mac], Name: k.Name, Label: k.Label, New: e.fresh[mac], Watched: k.Watch, Random: isRandom(mac)}
+		if d.Random && k.Name != "" {
+			d.Same = e.sameAs(idx, mac, now)
+		}
 		if !k.First.IsZero() {
 			d.First = unix(k.First)
 		}

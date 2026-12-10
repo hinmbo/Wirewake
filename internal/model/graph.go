@@ -105,6 +105,10 @@ type Alert struct {
 
 	Watched bool `json:"watched,omitempty"` // one the user asked about has shown up
 
+	// For a new device: the address of an earlier device it may be, because it
+	// has the same hostname and that one has gone quiet. The user decides.
+	Same string `json:"same,omitempty"`
+
 	// For an alert from one of the extra rules: which ("newbusy", "usage" or
 	// "night"), and a sentence of numbers saying why.
 	Rule   string `json:"rule,omitempty"`
@@ -123,6 +127,20 @@ type Device struct {
 	Last   float64 `json:"last,omitempty"` // when last heard, if recorded
 
 	Watched bool `json:"watched,omitempty"`
+
+	Random bool   `json:"random,omitempty"` // a private (locally administered) address
+	Same   string `json:"same,omitempty"`   // an earlier device it may be; see Alert.Same
+}
+
+// Program is something running on this computer that is talking to the
+// network, with what it has sent and received since Wirewake started.
+type Program struct {
+	Name  string   `json:"name"`
+	Up    uint64   `json:"up"`
+	Down  uint64   `json:"down"`
+	BPS   float64  `json:"bps"`
+	Idle  float64  `json:"idle"`
+	Peers []string `json:"peers,omitempty"` // IDs of the hosts it talks to
 }
 
 // Snapshot is the complete visible state at one instant.
@@ -138,6 +156,10 @@ type Snapshot struct {
 
 	Alerts   []Alert `json:"alerts"`
 	Learning float64 `json:"learning"` // seconds left before alerts start
+
+	// Programs is set only where Wirewake can see which program owns each
+	// connection of this computer: live capture on Linux.
+	Programs []Program `json:"programs,omitempty"`
 
 	Devices     []Device `json:"devices"` // may be capped; see DeviceCount
 	DeviceCount int      `json:"device_count"`

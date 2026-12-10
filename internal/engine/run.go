@@ -15,6 +15,8 @@ type Event struct {
 	Forget string // MAC of a device to forget
 	Rename string // MAC of a device to name
 	Label  string // its new name
+	Merge  string // MAC of an old device that Into is the new address of
+	Into   string // the new address
 	Watch  string // MAC of a known device to watch, or stop watching
 	On     bool   // which of the two
 	Do     func() // run on the engine goroutine, which owns all engine state
@@ -36,6 +38,10 @@ func (e *Engine) Run(ctx context.Context, in <-chan Event, o RunOptions) {
 	handle := func(ev Event) {
 		if ev.Do != nil {
 			ev.Do()
+			return
+		}
+		if ev.Merge != "" {
+			e.Merge(ev.Merge, ev.Into)
 			return
 		}
 		if ev.Watch != "" {
