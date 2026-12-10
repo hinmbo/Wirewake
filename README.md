@@ -14,7 +14,7 @@ Contents: [Quick start](#quick-start) · [Run in the background](#run-in-the-bac
 [New device alerts](#new-device-alerts) · [One list per network](#one-list-per-network) ·
 [Checking and updating](#checking-and-updating) · [Without Go](#without-go) · [Past week](#past-week) ·
 [Stats, notes and export](#stats-notes-and-export) · [Flags](#flags) · [Using the UI](#using-the-ui) ·
-[Looking back](#looking-back) · [From your router](#watching-from-your-router-experimental) · [From a phone](#from-a-phone-or-another-computer) · [Security and privacy](#security-and-privacy) · [Tests](#tests) ·
+[Private addresses](#private-addresses) · [Programs](#which-program-is-talking) · [Looking back](#looking-back) · [From your router](#watching-from-your-router-experimental) · [From a phone](#from-a-phone-or-another-computer) · [Security and privacy](#security-and-privacy) · [Tests](#tests) ·
 [Changes](CHANGELOG.md)
 
 ## Quick start
@@ -139,6 +139,27 @@ Treat alerts as hints, not security monitoring. Phones using private addresses
 and virtual machines are labelled "private or virtual MAC" and can reappear as
 new. A device that copies a known MAC will not alert, one that stays silent
 cannot be seen, and nothing is noticed while the program is not running.
+
+### Private addresses
+
+Phones and laptops hide behind a made-up ("private") MAC address, and some change it from
+time to time, which looks like a brand-new device. Wirewake labels such addresses, and when a
+new private address has the **same hostname as an earlier device that has since gone quiet**,
+the alert, the notification and the device's details say so and offer **Same device as ...**.
+Pressing it joins the two: the new address takes over the old one's name, watch, note, tags,
+first-seen date and history, and the old entry goes. It never joins them by itself, because
+anyone can copy a hostname; it only suggests when the earlier device has not been heard since
+before the new one appeared, and not at all for very short names or two devices talking at the
+same time. It only sees hostnames a device announces (DHCP, mDNS), so a device that announces
+none is never suggested.
+
+### Old devices tidy themselves
+
+With live capture (and the router feed), a device that has not been heard for **90 days**
+(`-forget-days`; 0 keeps everything) is dropped from the list, so guests and one-off private
+addresses do not pile up. Anything you named, watched, wrote a note on or tagged stays for
+good, and so does a device whose last-heard time was never recorded. A device that comes
+back later alerts as new again. The program logs how many it dropped.
 
 ## One list per network
 
@@ -354,6 +375,24 @@ address for the computer must pair again; a fixed address for the computer in yo
 avoids both. And it is plain HTTPS to the computer: reaching it from outside your home network
 (port forwarding or a VPN) is up to you, and not advised without a VPN.
 
+## Which program is talking
+
+With live capture on Linux, the left panel's **Programs here** lists the programs on this
+computer that are using the network, busiest first (what each sent and received since Wirewake
+started, and its speed right now). Click one to filter the map to the hosts it talks to, and
+a host's details list the programs that talk to it. Wirewake reads `/proc/net` and the open
+files of your own programs, as any user can, and sends nothing.
+
+- It sees **your own user's** programs only. Services running as other users (system daemons,
+  other accounts) cannot be looked into without root and do not appear.
+- Connections shorter than about two seconds can be missed, and so can the very first packets
+  of a new one.
+- It is the program's file name (`firefox`, `curl`), not what it is doing. An interpreter
+  shows as the interpreter (`python3`).
+- It is local to the computer running Wirewake; for other devices on the network there is
+  nothing to look at. Paired remote devices see the same list as the local page does.
+- `-programs=false` turns it off.
+
 ## Who owns external addresses
 
 Download the combined file from [IPtoASN](https://iptoasn.com)
@@ -388,8 +427,10 @@ network is registered, not where the server is. Replace the file now and then.
 | `-known` | per network | Keep a single device list in this file, or `off` |
 | `-learn` | 1m | Learn devices this long before alerting |
 | `-history` | 15m | How far back the timeline reaches; 0 keeps none |
-| `-version` | | Print the version (0.1) and exit; also shown in the `?` window |
+| `-version` | | Print the version and exit; also shown in the `?` window |
 | `-notify` | off | Send desktop notifications from the program itself (your note on a device is added to its notice) |
+| `-forget-days` | 90 | Forget a device not heard for this many days unless named, watched, noted or tagged; 0 keeps all (live and feed only) |
+| `-programs` | on | With `-iface` on Linux, show which program on this computer is behind its traffic; `-programs=false` turns it off |
 | `-away` | 168h | Report a known device that returns after this long; 0 never |
 | `-watch-quiet` | 30m | Report a watched device heard again after this long; 0 never |
 | `-names` | off | Name external hosts from DNS answers and TLS SNI |
@@ -559,5 +600,6 @@ The stream shows your traffic metadata and, on `-listen`, has **no authenticatio
 default loopback address, and use `-remote` (see above) to reach it from other devices. On loopback, foreign `Host` and `Origin` headers are
 refused so that other web pages cannot read it. Anyone who can open the page can
 also forget or rename devices, and read the stored history. Capture files can contain
-sensitive data; none are included here.
+sensitive data; none are included here. The list of programs shows which of your programs
+use the network, to anyone who can open the page, including paired devices.
 
