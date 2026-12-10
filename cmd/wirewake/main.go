@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -26,13 +27,14 @@ import (
 	"wirewake/internal/engine"
 	"wirewake/internal/history"
 	"wirewake/internal/model"
+	"wirewake/internal/procnet"
 	"wirewake/internal/remote"
 	"wirewake/internal/stream"
 	"wirewake/ui"
 )
 
 // version is shown by -version and in the page's ? window.
-const version = "0.2"
+const version = "0.3"
 
 // Compressed history is capped, so a busy network keeps less than -history.
 const historyBytes = 64 << 20
@@ -44,7 +46,8 @@ type options struct {
 	asn, known                 string
 	learn, history, away       time.Duration
 	loop, promisc, notify      bool
-	names                      bool
+	names, programs            bool
+	forgetDays                 int
 	remote                     string
 	checkUpdates               bool
 	speed                      float64
@@ -93,6 +96,8 @@ func main() {
 	flag.DurationVar(&o.history, "history", 15*time.Minute, "how far back the timeline reaches; 0 keeps none")
 	flag.BoolVar(&o.names, "names", false, "name external hosts from DNS answers and TLS server names")
 	flag.BoolVar(&o.notify, "notify", false, "send desktop notifications for new devices (needs notify-send)")
+	flag.IntVar(&o.forgetDays, "forget-days", 90, "forget a device not heard for this many days, unless it is named, watched, noted or tagged; 0 keeps every device (live and feed only)")
+	flag.BoolVar(&o.programs, "programs", true, "with -iface on Linux, show which program on this computer is behind its own traffic; -programs=false turns it off")
 	flag.StringVar(&o.remote, "remote", "", `also serve over HTTPS to paired devices at this address or port, such as 8443 (off by default)`)
 	flag.BoolVar(&o.checkUpdates, "check-updates", false, "once a day, ask GitHub whether a newer release exists (the only thing that goes online; off by default)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
@@ -257,6 +262,19 @@ func run(ctx context.Context, o options, out io.Writer) error {
 	deviceTags := openTags(tagsDir)
 	rules := loadRules(tagsDir)
 	cfg.Rules = rules
+	if (o.iface != "" || o.feed != "") && o.forgetDays > 0 {
+		cfg.ForgetAfter = time.Duration(o.forgetDays) * 24 * time.Hour
+		cfg.Keep = func(mac string) bool { return deviceNotes.get(mac) != "" || len(deviceTags.of(mac)) > 0 }
+		cfg.Pruned = func(n int) {
+			log.Printf("forgot %d device(s) not heard for %d days (named, watched, noted and tagged ones stay)", n, o.forgetDays)
+		}
+	}
+	if o.iface != "" && o.programs && runtime.GOOS == "linux" {
+		table := procnet.New()
+		table.Refresh()
+		go table.Run(ctx)
+		cfg.Programs, info.Programs = table, true
+	}
 	updates := watchUpdates()
 	var releases *releaseWatch
 	if o.checkUpdates {
@@ -308,6 +326,25 @@ func run(ctx context.Context, o options, out io.Writer) error {
 						log.Printf("rules: %v", err)
 					}
 				}
+			}}
+			select {
+			case events <- ev:
+			case <-ctx.Done():
+			}
+			return
+		}
+		if c.Cmd == "merge" { // the device at MAC is now the one at Name
+			from, errA := net.ParseMAC(c.MAC)
+			into, errB := net.ParseMAC(c.Name)
+			if errA != nil || errB != nil || len(from) != 6 || len(into) != 6 {
+				return
+			}
+			old, now := from.String(), into.String()
+			ev := engine.Event{Do: func() {
+				if !eng.Merge(old, now) {
+					return
+				}
+				moveDetails(deviceNotes, deviceTags, old, now)
 			}}
 			select {
 			case events <- ev:

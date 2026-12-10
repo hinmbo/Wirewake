@@ -32,6 +32,9 @@ type Source struct {
 	MutedUntil int64 `json:"muted_until,omitempty"`
 	// The daily quiet hours, and whether they apply at this moment.
 	QuietHours *QuietHours `json:"quiet_hours,omitempty"`
+	// This computer's programs are being matched to its traffic (see Programs in
+	// the snapshot).
+	Programs bool `json:"programs,omitempty"`
 	// Remote access: where it listens and its certificate's fingerprint, when on.
 	Remote *RemoteInfo `json:"remote,omitempty"`
 	// Which of the extra alert rules are switched on.
@@ -113,7 +116,7 @@ type Span struct {
 
 // Command is a control request from a client.
 type Command struct {
-	Cmd   string  `json:"cmd"` // pause, resume, speed, restart, forget, name, note, tags, silence, watch, mute, quiet, network, record or drop
+	Cmd   string  `json:"cmd"` // pause, resume, speed, restart, forget, merge, name, note, tags, silence, watch, mute, quiet, network, record or drop
 	Value float64 `json:"value"`
 	MAC   string  `json:"mac"` // a device's, or a router's for the network commands
 	Name  string  `json:"name"`

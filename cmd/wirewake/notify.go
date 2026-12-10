@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -175,6 +176,16 @@ func wording(s model.Snapshot, a model.Alert, network string) (title, body strin
 	}
 	details = append(details, a.MAC)
 	lines := []string{first, strings.Join(slices.DeleteFunc(details, func(p string) bool { return p == "" }), " · ")}
+	if a.Same != "" {
+		// Only a hostname says so, and anyone can copy one: a hint, not a fact.
+		earlier := a.Same
+		for _, d := range s.Devices {
+			if d.MAC == a.Same {
+				earlier = cmp.Or(clean(d.Label), clean(d.Name), earlier)
+			}
+		}
+		lines = append(lines, "Same name as "+earlier+", which has gone quiet. Perhaps it changed its private address.")
+	}
 	return title, strings.Join(slices.DeleteFunc(lines, func(p string) bool { return p == "" }), "\n")
 }
 

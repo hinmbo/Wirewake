@@ -15,8 +15,8 @@ var flagGroups = []struct {
 }{
 	{"Where traffic comes from (pick one)", []string{"iface", "feed", "pcap", "synthetic", "promisc", "loop", "speed"}},
 	{"The page", []string{"listen", "remote", "local", "tick", "history"}},
-	{"Devices and alerts", []string{"known", "learn", "away", "watch-quiet", "notify", "check-updates"}},
-	{"Names and owners", []string{"oui", "asn", "names", "prefix"}},
+	{"Devices and alerts", []string{"known", "learn", "away", "watch-quiet", "forget-days", "notify", "check-updates"}},
+	{"Names and owners", []string{"oui", "asn", "names", "programs", "prefix"}},
 	{"Limits", []string{"flow-ttl", "host-ttl"}},
 	{"Demo traffic", []string{"pps", "hosts"}},
 	{"Reports", []string{"summary", "version"}},

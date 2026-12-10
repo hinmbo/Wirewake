@@ -174,6 +174,13 @@ func (t *tags) all() map[string][]string {
 	return out
 }
 
+// of is one device's tags.
+func (t *tags) of(mac string) []string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return slices.Clone(t.byMAC[mac])
+}
+
 func (t *tags) silentTags() []string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
