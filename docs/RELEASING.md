@@ -37,5 +37,14 @@ git add internal/update/pubkey.txt && git commit -m "Add the release signing pub
    gh release create v0.2 release/* --title "Wirewake v0.2" --notes-file CHANGELOG.md
    ```
 
+### In one step
+
+`scripts/release.sh --publish 0.4` does step 2, then pushes your branch, tags the commit,
+pushes the tag and creates the GitHub release with that version's part of `CHANGELOG.md`
+as the notes. It needs the `gh` command, signed in (`gh auth login`), and it asks before it
+pushes anything (`-y` skips the question). It checks first that the tag and the release do
+not exist already, so a second run cannot overwrite a published version. If you answer no,
+the files in `release/` stay ready and nothing is pushed.
+
 Do not mark a release a draft or pre-release unless you want installed copies to ignore it:
 they only look at the latest full release. The asset names must stay exactly as above.
