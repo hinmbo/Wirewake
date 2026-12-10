@@ -5,7 +5,7 @@ import type { Tags } from "./tags";
 import { daysHeard, loadPresence, Weeks } from "./presence";
 import type { Selection } from "./scene3d";
 import { press } from "./press";
-import { colorOf, formatBytes, hostTitle, isPrivateMac, PRIVATE_MAC, roleName, zoneName, protocolName, span, type Device, type Flow, type Host, type Snapshot } from "./types";
+import { programIndex, colorOf, formatBytes, hostTitle, isPrivateMac, PRIVATE_MAC, roleName, zoneName, protocolName, span, type Device, type Flow, type Host, type Snapshot } from "./types";
 
 // Everything is built with textContent: hostnames are attacker-controlled.
 function el(tag: string, text = "", className = ""): HTMLElement {
@@ -24,7 +24,7 @@ function facts(rows: [string, string | undefined][]): HTMLElement {
 const rate = (c: { bps: number; pps: number }) => `${formatBytes(c.bps)}/s · ${c.pps.toFixed(1)} pkt/s`;
 
 // The buttons that act on one device, which a past view leaves unclickable.
-const DEVICE_ACTIONS = '[data-action="forget"], [data-action="rename"], [data-action="note"], [data-action="tags"], [data-action="watch"]';
+const DEVICE_ACTIONS = '[data-action="forget"], [data-action="rename"], [data-action="note"], [data-action="tags"], [data-action="watch"], [data-action="merge"]';
 
 const HISTORY = 200; // samples, about a minute at the default tick
 
@@ -65,6 +65,7 @@ export class Inspector {
 
   constructor(private root: HTMLElement, private select: (s: Selection) => void, private forget: (mac: string) => void,
     private rename: (mac: string, name: string) => void, private watch: (mac: string, on: boolean) => void,
+    private merge: (old: string, now: string) => void,
     private notes: Notes, private setNote: (mac: string, text: string) => void,
     private tags: Tags, private setTags: (mac: string, text: string) => void, private activeTag: () => string,
     private importCsv: () => void) {
@@ -74,6 +75,7 @@ export class Inspector {
       if (!b || (b as HTMLButtonElement).disabled) return;
       const { action, id, kind, mac } = b.dataset;
       if (action === "forget") return this.forget(mac!);
+      if (action === "merge") return this.merge(b.dataset.old!, mac!);
       if (action === "watch") return this.watch(mac!, b.dataset.on !== "true");
       if (action === "export") return void this.exportDevices();
       if (action === "import") return this.importCsv();
@@ -106,7 +108,7 @@ export class Inspector {
 
   private view() { return `${this.listing} ${this.current?.kind} ${this.current?.id}`; }
 
-  private deviceButton(mac: string, action: "rename" | "note" | "tags" | "forget" | "watch", text: string): HTMLElement {
+  private deviceButton(mac: string, action: "rename" | "note" | "tags" | "forget" | "watch" | "merge", text: string): HTMLElement {
     const b = this.button(text, action, "forget");
     b.dataset.mac = mac;
     return b;
@@ -164,6 +166,19 @@ export class Inspector {
     return b;
   }
 
+  // Offered for a private address whose hostname an earlier, quiet device had.
+  private mergeBlock(d: Device, s: Snapshot): HTMLElement[] {
+    if (!d.same) return [];
+    const other = s.devices.find((x) => x.mac === d.same);
+    const called = other?.label || other?.name || d.same;
+    const b = this.deviceButton(d.mac, "merge", `Same device as ${called}`);
+    b.dataset.old = d.same;
+    b.title = "Join the two: this address takes over the other one's name, watch, notes, tags and history, and the old entry goes.";
+    const box = el("div", "", "sameas");
+    box.append(el("div", `Same hostname as ${called}, which has gone quiet. Phones change their private address now and then, so this may be the same device. Anyone can copy a hostname, so only join them if you recognise it.`, "muted small"), b);
+    return [box];
+  }
+
   private forgetButton(mac: string, text: string): HTMLElement {
     const b = this.deviceButton(mac, "forget", text);
     b.title = `Forget ${mac}. It will alert again the next time it sends something.`;
@@ -187,7 +202,7 @@ export class Inspector {
       actions.append(this.watchButton(d), this.deviceButton(d.mac, "rename", "Rename"),
         this.deviceButton(d.mac, "note", note ? "Edit note" : "Add note"),
         this.deviceButton(d.mac, "tags", mine.length ? "Edit tags" : "Add tags"), this.forgetButton(d.mac, "Forget"));
-      box.append(title, el("div", about, "about"), actions);
+      box.append(title, el("div", about, "about"), ...this.mergeBlock(d, s), actions);
       if (note) box.insertBefore(el("div", note, "note"), actions);
       if (mine.length) box.insertBefore(this.pills(mine), actions);
       if (this.editing?.mac === d.mac) box.append(this.nameForm(d, this.editing.kind));
@@ -321,7 +336,7 @@ export class Inspector {
       this.button("← Overview", "home"), this.title(h), this.spark(h.id),
       facts([
         ["Role (guess)", roleName(h.role_hint)], ["Zone", zoneName(h.subnet_id)], ["Your name", h.label], ["Your note", this.noteFor(s, h)], ["Tags", this.tagsFor(s, h)], ["Name", h.hostname], ["Also seen as", h.names?.filter((n) => n !== h.hostname).join(", ")], ["Addresses", h.ips?.join(", ")],
-        ["MAC", h.macs?.join(", ")], ["Vendor", h.vendor], ["Serves", h.services?.map(protocolName).join(", ")],
+        ["MAC", h.macs?.join(", ")], ["Vendor", h.vendor], ["Serves", h.services?.map(protocolName).join(", ")], ["Programs here", programIndex.byHost.get(h.id)?.join(", ")],
         ["Owner", h.org], ["AS number", h.asn ? `AS${h.asn}` : undefined],
         ["Registered in", h.country ? `${h.country} (not necessarily where the server is)` : undefined],
         ["New device", !h.new_device ? undefined
@@ -337,7 +352,7 @@ export class Inspector {
           this.deviceButton(d.mac, "tags", `${this.tags.get(d.mac).length ? "Edit tags" : "Add tags"}${which}`), this.forgetButton(d.mac, `Forget${which}`));
         const week = el("div", "", "presence");
         week.dataset.mac = d.mac;
-        return [actions, week];
+        return [...this.mergeBlock(d, s), actions, week];
       }),
       el("h3", `Conversations (${flows.length})`),
       ...this.flowItems(flows, (f) => {

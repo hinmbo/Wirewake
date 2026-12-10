@@ -9,6 +9,7 @@ import { insets } from "./layout";
 import { Legend } from "./legend";
 import { SpeedMenu } from "./menu";
 import { Owners } from "./owners";
+import { Programs } from "./programs";
 import { closeDrawer, isCompact, revealDetails, setupPanels, togglePanel } from "./panels";
 import { Scene3D, type Selection } from "./scene3d";
 import { Notes } from "./notes";
@@ -57,6 +58,7 @@ const tags = new Tags(() => {
 });
 const inspector = new Inspector($("inspector"), select, (mac) => client.send("forget", undefined, mac),
   (mac, name) => client.send("name", undefined, mac, name), (mac, on) => client.send("watch", on ? 1 : 0, mac),
+  (old, now) => client.send("merge", undefined, old, now),
   notes, (mac, text) => client.send("note", undefined, mac, text),
   tags, (mac, text) => client.send("tags", undefined, mac, text), () => TagFilter.active(search.value),
   () => $<HTMLInputElement>("importFile").click());
@@ -81,6 +83,7 @@ new QuietHours($<HTMLInputElement>("quietOn"), $<HTMLInputElement>("quietFrom"),
 const rules = new Rules($("rulesBox"), (rule, on) => client.send("rule", on ? 1 : 0, undefined, rule));
 const remoteAccess = new RemoteAccess($("remoteBox"), $("remoteOn"));
 const owners = new Owners($("ownersBox"), $<HTMLInputElement>("search"));
+const programs = new Programs($("programsBox"), $<HTMLInputElement>("search"));
 const tagFilter = new TagFilter($("tagsBox"), $<HTMLInputElement>("search"), tags);
 const silentTags = new SilentTags($("silentTags"), tags, (list) => client.send("silence", undefined, undefined, list.join(",")));
 const legend = new Legend($("legend"), filters);
@@ -110,6 +113,7 @@ function show(s: Snapshot, force = false) {
   inspector.render(s, scene.selection);
   if (theme === "control") dock.render(s, force);
   owners.render(s);
+  programs.render(s);
   tagFilter.render();
   legend.render(s);
   showSeen(s);
@@ -314,7 +318,7 @@ const changed = () => {
 };
 search.oninput = () => {
   filters.search = search.value;
-  if (latest) owners.render(latest);
+  if (latest) { owners.render(latest); programs.render(latest); }
   tagFilter.render();
 };
 for (const type of ["input", "change"]) $("filters").addEventListener(type, changed);

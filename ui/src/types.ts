@@ -11,11 +11,12 @@ export interface Flow extends Counters {
 }
 export interface Subnet extends Counters { id: string; kind: string; members: number }
 export interface Burst { edge_id: string; direction: "forward" | "reverse"; intensity: number; category: string }
-export interface Source { mode: "live" | "replay" | "synthetic"; name: string; paused: boolean; ended: boolean; speed: number; notifies?: boolean; version?: string; muted_until?: number; notes_rev?: number; update_pending?: string; update_available?: string; tags_rev?: number; silent_tags?: string[]; quiet_hours?: { on: boolean; from: string; to: string; now: boolean }; remote?: { addr: string; fingerprint: string; paired: number }; rules?: { newbusy: boolean; usage: boolean; night: boolean };
+export interface Source { mode: "live" | "replay" | "synthetic"; name: string; paused: boolean; ended: boolean; speed: number; notifies?: boolean; version?: string; muted_until?: number; notes_rev?: number; update_pending?: string; update_available?: string; tags_rev?: number; silent_tags?: string[]; quiet_hours?: { on: boolean; from: string; to: string; now: boolean }; remote?: { addr: string; fingerprint: string; paired: number }; rules?: { newbusy: boolean; usage: boolean; night: boolean }; programs?: boolean;
   router?: string; network?: string; unrecognised?: boolean; not_recording?: boolean; networks?: SavedNetwork[] }
 export interface SavedNetwork { router: string; name?: string; devices: number; last?: number; off?: boolean; current?: boolean }
-export interface Alert { id: number; time: number; host_id: string; mac: string; random: boolean; away?: number; watched?: boolean; rule?: "newbusy" | "usage" | "night"; detail?: string }
-export interface Device { mac: string; host_id?: string; name?: string; label?: string; first?: number; new?: boolean; here?: boolean; last?: number; watched?: boolean }
+export interface Alert { id: number; time: number; host_id: string; mac: string; random: boolean; away?: number; watched?: boolean; rule?: "newbusy" | "usage" | "night"; detail?: string; same?: string }
+export interface Device { mac: string; host_id?: string; name?: string; label?: string; first?: number; new?: boolean; here?: boolean; last?: number; watched?: boolean; random?: boolean; same?: string }
+export interface Program { name: string; up: number; down: number; bps: number; idle: number; peers?: string[] }
 export interface Snapshot {
   type: "snapshot"; epoch: number; time: number;
   hosts: Host[]; subnets: Subnet[]; flows: Flow[]; bursts: Burst[];
@@ -23,6 +24,7 @@ export interface Snapshot {
   source: Source;
   alerts: Alert[]; learning: number;
   devices: Device[]; device_count: number;
+  programs?: Program[];
   history?: { from: number; to: number };
 }
 
@@ -64,6 +66,9 @@ export function hostTitle(h: Host): string {
 export const tagIndex = { byMAC: new Map<string, string[]>() };
 const tagsOf = (h: Host) => (h.macs ?? []).flatMap((mac) => tagIndex.byMAC.get(mac) ?? []);
 
+// Which programs on this computer talk to which hosts; kept up to date by the Programs class.
+export const programIndex = { byHost: new Map<string, string[]>() };
+
 // The search box, shared by every view. "owner:NAME" matches one owner exactly,
 // and "tag:NAME" the devices with that tag.
 export function matches(h: Host, query: string): boolean {
@@ -71,6 +76,10 @@ export function matches(h: Host, query: string): boolean {
   if (q.startsWith("tag:")) {
     const tag = q.slice(4).trim();
     return !!tag && tagsOf(h).some((t) => t.toLowerCase() === tag);
+  }
+  if (q.startsWith("program:")) {
+    const program = q.slice(8).trim();
+    return !!program && (programIndex.byHost.get(h.id) ?? []).some((p) => p.toLowerCase() === program);
   }
   if (q.startsWith("owner:")) {
     const owner = q.slice(6).trim();
