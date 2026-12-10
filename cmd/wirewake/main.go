@@ -34,7 +34,7 @@ import (
 )
 
 // version is shown by -version and in the page's ? window.
-const version = "0.3"
+const version = "0.4"
 
 // Compressed history is capped, so a busy network keeps less than -history.
 const historyBytes = 64 << 20
